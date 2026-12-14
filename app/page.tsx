@@ -23,6 +23,7 @@ const SUGESTOES = [
 export default function Chat() {
   const router = useRouter();
   const [email, setEmail] = useState('');
+  const [especialista, setEspecialista] = useState('');
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
@@ -32,6 +33,10 @@ export default function Chat() {
     supabaseNavegador()
       .auth.getUser()
       .then(({ data }) => setEmail(data.user?.email ?? ''));
+    fetch('/api/perfil')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setEspecialista(d?.especialista ?? ''))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -73,8 +78,15 @@ export default function Chat() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="font-semibold">
-          Lobot <span className="text-lobato">·</span> Lobato
+        <div className="flex min-w-0 items-baseline gap-3">
+          <div className="shrink-0 font-semibold">
+            Lobot <span className="text-lobato">·</span> Lobato
+          </div>
+          {especialista && (
+            <span className="truncate rounded-full bg-lobato-claro px-2.5 py-0.5 text-xs font-medium text-lobato-escuro dark:bg-lobato/20 dark:text-orange-300">
+              {especialista}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
           <span className="hidden sm:inline">{email}</span>
@@ -95,7 +107,7 @@ export default function Chat() {
           {mensagens.length === 0 && (
             <div className="mt-16 text-center">
               <h1 className="text-2xl font-semibold">O que você quer saber hoje?</h1>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">As respostas vêm direto do CISS, só leitura.</p>
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Respostas com dados do CISS, conforme o seu perfil de acesso.</p>
               <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
                 {SUGESTOES.map((s) => (
                   <button

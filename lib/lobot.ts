@@ -122,6 +122,18 @@ export async function sessoesDoUsuario(usuario: string): Promise<Sessao[]> {
   return ok;
 }
 
+/**
+ * Nome do especialista do perfil do usuário (campo especialista do config/perfis.yaml do Lobot). Lido das
+ * instruções que o próprio Lobot monta ("Você atende como: X."), para a regra de perfil ficar só no Lobot.
+ */
+export function especialistaDe(lista: Sessao[]): string | null {
+  for (const s of lista) {
+    const m = s.instrucoes.match(/^- Você atende como: (.+?)\.?$/m);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
 /** Executa uma ferramenta do Lobot e devolve o texto da resposta. */
 export async function chamarFerramenta(
   lista: Sessao[],

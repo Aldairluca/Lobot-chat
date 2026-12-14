@@ -26,12 +26,12 @@ export default function Login() {
 
   return (
     <main className="flex min-h-full items-center justify-center p-6">
-      <form onSubmit={entrar} className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
+      <form onSubmit={entrar} className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mb-6">
           <div className="text-2xl font-semibold">
             Lobot <span className="text-lobato">·</span> Lobato
           </div>
-          <p className="mt-1 text-sm text-zinc-500">Pergunte ao CISS em português.</p>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Pergunte ao CISS em português.</p>
         </div>
         <label className="mb-1 block text-sm font-medium" htmlFor="email">
           E-mail
@@ -43,7 +43,7 @@ export default function Login() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mb-4 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-lobato"
+          className="mb-4 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950"
         />
         <label className="mb-1 block text-sm font-medium" htmlFor="senha">
           Senha
@@ -55,9 +55,9 @@ export default function Login() {
           required
           value={senha}
           onChange={(e) => setSenha(e.target.value)}
-          className="mb-4 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-lobato"
+          className="mb-4 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950"
         />
-        {erro && <p className="mb-4 text-sm text-red-600">{erro}</p>}
+        {erro && <p className="mb-4 text-sm text-red-600 dark:text-red-400">{erro}</p>}
         <button
           type="submit"
           disabled={entrando}
@@ -65,7 +65,7 @@ export default function Login() {
         >
           {entrando ? 'Entrando…' : 'Entrar'}
         </button>
-        <p className="mt-4 text-xs text-zinc-400">Acesso restrito. Peça seu usuário ao TI.</p>
+        <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">Acesso restrito. Peça seu usuário ao TI.</p>
       </form>
     </main>
   );

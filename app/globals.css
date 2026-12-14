@@ -21,3 +21,10 @@ body {
 .resposta th, .resposta td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #f0f0f0; }
 .resposta td { white-space: nowrap; }
 .resposta tr:last-child td { border-bottom: none; }
+
+/* Tema escuro */
+html.dark { color-scheme: dark; }
+.dark .resposta code { background: #27272a; }
+.dark .resposta .tabela { border-color: #3f3f46; }
+.dark .resposta th { background: #27272a; }
+.dark .resposta th, .dark .resposta td { border-bottom-color: #27272a; }

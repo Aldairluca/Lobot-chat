@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
+import { BotaoTema } from './tema';
 
 interface Mensagem {
   papel: 'usuario' | 'lobot';
@@ -71,18 +72,19 @@ export default function Chat() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3">
+      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="font-semibold">
           Lobot <span className="text-lobato">·</span> Lobato
         </div>
-        <div className="flex items-center gap-3 text-sm text-zinc-500">
+        <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
           <span className="hidden sm:inline">{email}</span>
           {mensagens.length > 0 && (
-            <button onClick={() => setMensagens([])} className="rounded-md px-2 py-1 hover:bg-zinc-100">
+            <button onClick={() => setMensagens([])} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               Nova conversa
             </button>
           )}
-          <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100">
+          <BotaoTema />
+          <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Sair
           </button>
         </div>
@@ -93,13 +95,13 @@ export default function Chat() {
           {mensagens.length === 0 && (
             <div className="mt-16 text-center">
               <h1 className="text-2xl font-semibold">O que você quer saber hoje?</h1>
-              <p className="mt-2 text-sm text-zinc-500">As respostas vêm direto do CISS, só leitura.</p>
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">As respostas vêm direto do CISS, só leitura.</p>
               <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
                 {SUGESTOES.map((s) => (
                   <button
                     key={s}
                     onClick={() => enviar(s)}
-                    className="rounded-xl border border-zinc-200 bg-white p-3 text-left text-sm hover:border-lobato"
+                    className="rounded-xl border border-zinc-200 bg-white p-3 text-left text-sm hover:border-lobato dark:border-zinc-800 dark:bg-zinc-900"
                   >
                     {s}
                   </button>
@@ -116,7 +118,7 @@ export default function Chat() {
             ) : (
               <div key={i} className="my-4">
                 <div
-                  className={`resposta rounded-2xl border px-4 py-3 ${m.erro ? 'border-red-200 bg-red-50 text-red-700' : 'border-zinc-200 bg-white'}`}
+                  className={`resposta rounded-2xl border px-4 py-3 ${m.erro ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
                 >
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
@@ -126,13 +128,13 @@ export default function Chat() {
                   </ReactMarkdown>
                 </div>
                 {!!m.ferramentas?.length && (
-                  <div className="mt-1 px-2 text-xs text-zinc-400">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
+                  <div className="mt-1 px-2 text-xs text-zinc-400 dark:text-zinc-500">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
                 )}
               </div>
             ),
           )}
 
-          {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500">Consultando o CISS…</div>}
+          {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">Consultando o CISS…</div>}
           <div ref={fim} />
         </div>
       </main>
@@ -142,7 +144,7 @@ export default function Chat() {
           e.preventDefault();
           enviar(texto);
         }}
-        className="border-t border-zinc-200 bg-white p-3"
+        className="border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
       >
         <div className="mx-auto flex max-w-4xl gap-2">
           <textarea
@@ -156,7 +158,7 @@ export default function Chat() {
             }}
             rows={1}
             placeholder="Pergunte sobre vendas, margem, clientes, estoque…"
-            className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 outline-none focus:border-lobato"
+            className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
           />
           <button
             type="submit"

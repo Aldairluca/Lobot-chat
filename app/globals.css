@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  height: 100%;
+}
+
+/* Respostas do Lobot (Markdown) */
+.resposta p { margin: 0.4rem 0; }
+.resposta ul, .resposta ol { margin: 0.4rem 0 0.4rem 1.25rem; }
+.resposta ul { list-style: disc; }
+.resposta ol { list-style: decimal; }
+.resposta strong { font-weight: 600; }
+.resposta h1, .resposta h2, .resposta h3 { font-weight: 600; margin: 0.75rem 0 0.25rem; }
+.resposta code { background: #f4f4f5; padding: 0 0.25rem; border-radius: 4px; font-size: 0.85em; }
+.resposta .tabela { overflow-x: auto; margin: 0.6rem 0; border: 1px solid #e4e4e7; border-radius: 8px; }
+.resposta table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.resposta th { background: #fafafa; text-align: left; font-weight: 600; white-space: nowrap; }
+.resposta th, .resposta td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #f0f0f0; }
+.resposta td { white-space: nowrap; }
+.resposta tr:last-child td { border-bottom: none; }

@@ -1,0 +1,97 @@
+# Lobot Chat
+
+Site interno da Lobato para perguntar ao CISS em português, **sem precisar do Claude desktop**.
+Login por e-mail e senha (Supabase); a IA é o Claude via API; os dados vêm do **Lobot**, com todas as travas dele
+(só leitura, tabelas e colunas liberadas, sem CPF/telefone, limites e log de cada consulta).
+
+```
+Navegador ──login──► lobot-chat (Next.js, porta 3060, SRV-POWER-BI)
+                        │  pergunta + ferramentas
+                        ├──────────────► Claude (API da Anthropic)
+                        │  ferramenta pedida pelo Claude
+                        └──────────────► Lobot (processo filho, COM O USUÁRIO LOGADO) ──► CISS (DB2, só leitura)
+```
+
+- Cada pessoa abre o Lobot **com o próprio e-mail** (`LOBOT_USUARIO`), então valem o perfil, as lojas e as permissões
+  dela em `config/perfis.yaml` do Lobot. E-mail fora dos perfis = sem acesso.
+- O log do Lobot (`lobot-log.sqlite`) registra cada consulta com o e-mail de quem perguntou.
+- As chaves do site (Claude, Supabase) **não** são repassadas ao Lobot.
+- Versão 1: sem exportar para Excel e sem histórico salvo (a conversa some ao recarregar a página).
+
+## Instalação no SRV-POWER-BI
+
+### 1. Supabase (login)
+1. Em supabase.com, crie um projeto chamado `lobot-chat`.
+2. **Authentication → Sign In / Providers**: deixe **Email** ligado e **desligue "Allow new users to sign up"**
+   (só entra quem você cadastrar).
+3. **Authentication → Users → Add user**: crie o seu usuário e o de cada gestor (e-mail + senha, marque "Auto confirm").
+4. **Project Settings → API**: copie a **Project URL** e a chave **anon / publishable**.
+
+### 2. Chave do Claude (API)
+1. Em console.anthropic.com, com a conta da empresa, cadastre a forma de pagamento.
+2. **API Keys → Create Key**, nome `lobot-chat`. Copie a chave (ela só aparece uma vez).
+3. Em **Limits**, defina um **limite mensal de gasto**.
+   A API é cobrada por uso e é separada do plano Team do Claude.
+
+### 3. Lobot no servidor
+O chat usa uma cópia do Lobot instalada no próprio servidor.
+1. Copie a pasta do Lobot do seu PC para `C:\apps\lobot` (sem `node_modules`, `exportacoes`, `scripts\descoberta\saida`
+   e `lobot-log.sqlite*`).
+2. Copie também o `.env` do Lobot (credenciais do DB2). A linha `LOBOT_USUARIO` pode ficar: o chat a substitui.
+3. No PowerShell do servidor:
+   ```
+   cd C:\apps\lobot
+   npm install
+   npm run build
+   ```
+4. Em `C:\apps\lobot\config\perfis.yaml`, inclua os **e-mails** de quem vai usar (os mesmos do Supabase). Exemplo:
+   ```yaml
+   - perfil: admin
+     usuarios: [aldair, seu-email@lojalobato.com.br]
+     modulos: [vendas, financeiro, ressuprimento, contabil, fiscal]
+     lojas: [1, 2, 3, 4]
+     ver_vendedores: true
+     ver_desconto: true
+
+   - perfil: gestao
+     usuarios: [email-do-gestor@lojalobato.com.br]
+     modulos: [vendas, financeiro]
+     lojas: [1, 2, 3, 4]
+     ver_vendedores: true
+     ver_desconto: true
+   ```
+   Um e-mail só pode aparecer em um perfil.
+
+> ⚠️ O README do Lobot pede usuários DB2 próprios (`lobot_vendas`, `lobot_financeiro`) antes de liberar para outras
+> pessoas. Enquanto o DBA não cria, o chat usa o mesmo usuário do Lobot do seu PC. Mantenha a v1 restrita a você e à gestão.
+
+### 4. O chat
+1. Copie esta pasta para `C:\apps\lobot-chat`.
+2. Copie `.env.example` para `.env.local` e preencha (Supabase, chave do Claude, `LOBOT_DIR=C:\apps\lobot`).
+   **Não use `#` nos valores.**
+3. No PowerShell do servidor:
+   ```
+   cd C:\apps\lobot-chat
+   npm install
+   npm run build
+   pm2 start ecosystem.config.cjs
+   pm2 save
+   ```
+4. Libere a porta no firewall do Windows (só rede interna):
+   ```
+   New-NetFirewallRule -DisplayName "Lobot Chat 3060" -Direction Inbound -Protocol TCP -LocalPort 3060 -Action Allow -Profile Domain,Private
+   ```
+5. Acesse de um computador da rede: `http://172.29.0.150:3060` (ou pelo Tailscale).
+
+## Atualizar
+- **Lobot** (ferramenta nova, ajuste): copie os arquivos novos para `C:\apps\lobot`, rode `npm run build` e
+  `pm2 restart lobot-chat` (as sessões do Lobot reabrem com o código novo).
+- **Chat**: copie os arquivos, `npm run build`, `pm2 restart lobot-chat`.
+
+## Problemas comuns
+| Mensagem | Causa |
+| --- | --- |
+| "O Lobot não abriu para fulano@..." | E-mail fora do `perfis.yaml`, ou `LOBOT_DIR` errado, ou Lobot sem `npm run build` |
+| "ANTHROPIC_API_KEY não está definida" | Falta a chave no `.env.local` (depois de corrigir: `pm2 restart lobot-chat`) |
+| "PASSWORD INVALID" na resposta | Senha do DB2 desatualizada no `.env` de `C:\apps\lobot` |
+| Login recusado | Usuário não criado no Supabase, ou senha errada |

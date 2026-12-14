@@ -1,0 +1,172 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { supabaseNavegador } from '@/lib/supabase-navegador';
+
+interface Mensagem {
+  papel: 'usuario' | 'lobot';
+  texto: string;
+  ferramentas?: string[];
+  erro?: boolean;
+}
+
+const SUGESTOES = [
+  'Qual foi o faturamento e a margem de ontem por loja?',
+  'Ranking dos vendedores no mês passado',
+  'Quais clientes frequentes pararam de comprar?',
+  'Quais itens pararam de vender em novembro comparado a outubro?',
+];
+
+export default function Chat() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [mensagens, setMensagens] = useState<Mensagem[]>([]);
+  const [texto, setTexto] = useState('');
+  const [pensando, setPensando] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    supabaseNavegador()
+      .auth.getUser()
+      .then(({ data }) => setEmail(data.user?.email ?? ''));
+  }, []);
+
+  useEffect(() => {
+    fim.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [mensagens, pensando]);
+
+  async function enviar(pergunta: string) {
+    const p = pergunta.trim();
+    if (!p || pensando) return;
+    const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
+    setMensagens(novas);
+    setTexto('');
+    setPensando(true);
+    try {
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })) }),
+      });
+      if (r.status === 401) {
+        router.replace('/login');
+        return;
+      }
+      const d = await r.json();
+      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas }]);
+    } catch {
+      setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
+    } finally {
+      setPensando(false);
+    }
+  }
+
+  async function sair() {
+    await supabaseNavegador().auth.signOut();
+    router.replace('/login');
+    router.refresh();
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3">
+        <div className="font-semibold">
+          Lobot <span className="text-lobato">·</span> Lobato
+        </div>
+        <div className="flex items-center gap-3 text-sm text-zinc-500">
+          <span className="hidden sm:inline">{email}</span>
+          {mensagens.length > 0 && (
+            <button onClick={() => setMensagens([])} className="rounded-md px-2 py-1 hover:bg-zinc-100">
+              Nova conversa
+            </button>
+          )}
+          <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100">
+            Sair
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-4xl px-4 py-6">
+          {mensagens.length === 0 && (
+            <div className="mt-16 text-center">
+              <h1 className="text-2xl font-semibold">O que você quer saber hoje?</h1>
+              <p className="mt-2 text-sm text-zinc-500">As respostas vêm direto do CISS, só leitura.</p>
+              <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
+                {SUGESTOES.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => enviar(s)}
+                    className="rounded-xl border border-zinc-200 bg-white p-3 text-left text-sm hover:border-lobato"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {mensagens.map((m, i) =>
+            m.papel === 'usuario' ? (
+              <div key={i} className="my-4 flex justify-end">
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-white">{m.texto}</div>
+              </div>
+            ) : (
+              <div key={i} className="my-4">
+                <div
+                  className={`resposta rounded-2xl border px-4 py-3 ${m.erro ? 'border-red-200 bg-red-50 text-red-700' : 'border-zinc-200 bg-white'}`}
+                >
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{ table: ({ children }) => <div className="tabela"><table>{children}</table></div> }}
+                  >
+                    {m.texto}
+                  </ReactMarkdown>
+                </div>
+                {!!m.ferramentas?.length && (
+                  <div className="mt-1 px-2 text-xs text-zinc-400">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
+                )}
+              </div>
+            ),
+          )}
+
+          {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500">Consultando o CISS…</div>}
+          <div ref={fim} />
+        </div>
+      </main>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          enviar(texto);
+        }}
+        className="border-t border-zinc-200 bg-white p-3"
+      >
+        <div className="mx-auto flex max-w-4xl gap-2">
+          <textarea
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                enviar(texto);
+              }
+            }}
+            rows={1}
+            placeholder="Pergunte sobre vendas, margem, clientes, estoque…"
+            className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 outline-none focus:border-lobato"
+          />
+          <button
+            type="submit"
+            disabled={pensando || !texto.trim()}
+            className="rounded-xl bg-lobato px-5 font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
+          >
+            Enviar
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

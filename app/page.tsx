@@ -107,7 +107,16 @@ export default function Chat() {
           {mensagens.length === 0 && (
             <div className="mt-16 text-center">
               <h1 className="text-2xl font-semibold">O que você quer saber hoje?</h1>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Respostas com dados do CISS, conforme o seu perfil de acesso.</p>
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+                {especialista ? (
+                  <>
+                    Quem responde é o seu <span className="font-medium text-lobato dark:text-orange-300">{especialista}</span>, com dados do
+                    CISS conforme o seu perfil de acesso.
+                  </>
+                ) : (
+                  'Respostas de especialistas, com dados do CISS e conforme o seu perfil de acesso.'
+                )}
+              </p>
               <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
                 {SUGESTOES.map((s) => (
                   <button

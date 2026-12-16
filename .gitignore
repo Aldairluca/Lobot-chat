@@ -5,3 +5,7 @@ node_modules/
 !.env.example
 *.log
 next-env.d.ts
+
+# Conversas salvas (SQLite no servidor)
+dados/
+tsconfig.tsbuildinfo

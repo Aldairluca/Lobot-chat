@@ -1,18 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
+import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
 import { BotaoTema } from './tema';
-
-interface Mensagem {
-  papel: 'usuario' | 'lobot';
-  texto: string;
-  ferramentas?: string[];
-  erro?: boolean;
-}
 
 /**
  * Sugestões da tela inicial, cada uma com a ferramenta do Lobot que ela usa. Só aparecem as que o perfil do
@@ -37,6 +29,9 @@ export default function Chat() {
   const [admin, setAdmin] = useState(false);
   const [liberadas, setLiberadas] = useState<string[] | null>(null);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
+  const [conversaId, setConversaId] = useState<string | null>(null);
+  const [conversas, setConversas] = useState<Conversa[]>([]);
+  const [listaAberta, setListaAberta] = useState(false);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
   const fim = useRef<HTMLDivElement>(null);
@@ -59,6 +54,40 @@ export default function Chat() {
     fim.current?.scrollIntoView({ behavior: 'smooth' });
   }, [mensagens, pensando]);
 
+  const carregarConversas = useCallback(async () => {
+    const r = await fetch('/api/conversas').catch(() => null);
+    if (r?.ok) setConversas((await r.json()).conversas ?? []);
+  }, []);
+
+  useEffect(() => {
+    carregarConversas();
+  }, [carregarConversas]);
+
+  function novaConversa() {
+    if (pensando) return;
+    setMensagens([]);
+    setConversaId(null);
+    setListaAberta(false);
+  }
+
+  async function abrirConversa(id: string) {
+    if (pensando) return;
+    setListaAberta(false);
+    const r = await fetch(`/api/conversas/${id}`).catch(() => null);
+    if (!r?.ok) return carregarConversas();
+    const d = await r.json();
+    setMensagens(d.mensagens ?? []);
+    setConversaId(id);
+  }
+
+  async function apagarConversa(id: string) {
+    const c = conversas.find((x) => x.id === id);
+    if (!confirm(`Apagar a conversa "${c?.titulo ?? ''}"?`)) return;
+    await fetch(`/api/conversas/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (id === conversaId) novaConversa();
+    carregarConversas();
+  }
+
   async function enviar(pergunta: string) {
     const p = pergunta.trim();
     if (!p || pensando) return;
@@ -70,13 +99,20 @@ export default function Chat() {
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })) }),
+        body: JSON.stringify({
+          conversaId,
+          mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
+        }),
       });
       if (r.status === 401) {
         router.replace('/login');
         return;
       }
       const d = await r.json();
+      if (d.conversaId) {
+        setConversaId(d.conversaId);
+        carregarConversas();
+      }
       setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas }]);
     } catch {
       setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
@@ -99,7 +135,15 @@ export default function Chat() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex min-w-0 items-baseline gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            onClick={() => setListaAberta((v) => !v)}
+            className="rounded-md px-2 py-1 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+            aria-label="Conversas salvas"
+            title="Conversas salvas"
+          >
+            ☰
+          </button>
           <div className="shrink-0 font-semibold">
             Lobot <span className="text-lobato">·</span> Lobato
           </div>
@@ -111,11 +155,6 @@ export default function Chat() {
         </div>
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
           <span className="hidden sm:inline">{email}</span>
-          {mensagens.length > 0 && (
-            <button onClick={() => setMensagens([])} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-              Nova conversa
-            </button>
-          )}
           {admin && (
             <Link href="/admin" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               Usuários
@@ -128,6 +167,28 @@ export default function Chat() {
         </div>
       </header>
 
+      <div className="relative flex min-h-0 flex-1">
+        <aside
+          className={`${listaAberta ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-10 w-72 flex-col border-r border-zinc-200 bg-white md:static md:flex dark:border-zinc-800 dark:bg-zinc-900`}
+        >
+          <div className="p-3">
+            <button
+              onClick={novaConversa}
+              disabled={pensando}
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-left text-sm font-medium hover:border-lobato disabled:opacity-50 dark:border-zinc-700"
+            >
+              + Nova conversa
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-3">
+            <ListaConversas conversas={conversas} atual={conversaId} onAbrir={abrirConversa} onApagar={apagarConversa} />
+          </div>
+          <p className="border-t border-zinc-200 px-3 py-2 text-xs text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+            Conversas paradas há mais de 90 dias são apagadas.
+          </p>
+        </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 py-6">
           {mensagens.length === 0 && (
@@ -157,29 +218,7 @@ export default function Chat() {
             </div>
           )}
 
-          {mensagens.map((m, i) =>
-            m.papel === 'usuario' ? (
-              <div key={i} className="my-4 flex justify-end">
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-base text-white">{m.texto}</div>
-              </div>
-            ) : (
-              <div key={i} className="my-4">
-                <div
-                  className={`resposta rounded-2xl border px-4 py-3 text-base ${m.erro ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
-                >
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{ table: ({ children }) => <div className="tabela"><table>{children}</table></div> }}
-                  >
-                    {m.texto}
-                  </ReactMarkdown>
-                </div>
-                {!!m.ferramentas?.length && (
-                  <div className="mt-1 px-2 text-xs text-zinc-400 dark:text-zinc-500">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
-                )}
-              </div>
-            ),
-          )}
+          <ListaMensagens mensagens={mensagens} />
 
           {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}
           <div ref={fim} />
@@ -204,7 +243,7 @@ export default function Chat() {
               }
             }}
             rows={1}
-            placeholder="Pergunte sobre vendas, margem, clientes, estoque…"
+            placeholder="Escreva sua pergunta…"
             className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 text-base outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
           />
           <button
@@ -216,6 +255,8 @@ export default function Chat() {
           </button>
         </div>
       </form>
+      </div>
+      </div>
     </div>
   );
 }

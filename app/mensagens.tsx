@@ -1,0 +1,103 @@
+'use client';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+export interface Mensagem {
+  papel: 'usuario' | 'lobot';
+  texto: string;
+  ferramentas?: string[];
+  erro?: boolean;
+}
+
+export interface Conversa {
+  id: string;
+  titulo: string;
+  atualizadaEm: string;
+}
+
+/** Balões da conversa: pergunta à direita, resposta (Markdown) à esquerda. Usado no chat e na tela do admin. */
+export function ListaMensagens({ mensagens }: { mensagens: Mensagem[] }) {
+  return (
+    <>
+      {mensagens.map((m, i) =>
+        m.papel === 'usuario' ? (
+          <div key={i} className="my-4 flex justify-end">
+            <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-base text-white">{m.texto}</div>
+          </div>
+        ) : (
+          <div key={i} className="my-4">
+            <div
+              className={`resposta rounded-2xl border px-4 py-3 text-base ${m.erro ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
+            >
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{ table: ({ children }) => <div className="tabela"><table>{children}</table></div> }}
+              >
+                {m.texto}
+              </ReactMarkdown>
+            </div>
+            {!!m.ferramentas?.length && (
+              <div className="mt-1 px-2 text-xs text-zinc-400 dark:text-zinc-500">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
+            )}
+          </div>
+        ),
+      )}
+    </>
+  );
+}
+
+function quando(iso: string): string {
+  const d = new Date(iso);
+  const hoje = new Date();
+  const mesmoDia = d.toDateString() === hoje.toDateString();
+  return mesmoDia
+    ? d.toLocaleTimeString('pt-BR', { timeZone: 'America/Manaus', hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit' });
+}
+
+/** Lista de conversas salvas (barra lateral). Sem onApagar, a lista é só leitura (tela do admin). */
+export function ListaConversas({
+  conversas,
+  atual,
+  onAbrir,
+  onApagar,
+}: {
+  conversas: Conversa[];
+  atual: string | null;
+  onAbrir: (id: string) => void;
+  onApagar?: (id: string) => void;
+}) {
+  if (!conversas.length) {
+    return <p className="px-3 py-2 text-sm text-zinc-400 dark:text-zinc-500">Nenhuma conversa salva.</p>;
+  }
+  return (
+    <ul className="space-y-0.5">
+      {conversas.map((c) => (
+        <li key={c.id} className="group relative">
+          <button
+            onClick={() => onAbrir(c.id)}
+            title={c.titulo}
+            className={`block w-full rounded-lg px-3 py-2 pr-9 text-left text-sm ${
+              c.id === atual
+                ? 'bg-lobato-claro text-lobato-escuro dark:bg-lobato/20 dark:text-orange-300'
+                : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <span className="block truncate">{c.titulo}</span>
+            <span className="block text-xs text-zinc-400 dark:text-zinc-500">{quando(c.atualizadaEm)}</span>
+          </button>
+          {onApagar && (
+            <button
+              onClick={() => onApagar(c.id)}
+              title="Apagar conversa"
+              aria-label={`Apagar conversa: ${c.titulo}`}
+              className="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-md px-1.5 py-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-red-600 group-hover:block group-focus-within:block dark:hover:bg-zinc-700 dark:hover:text-red-400"
+            >
+              ✕
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

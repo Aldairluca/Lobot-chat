@@ -16,7 +16,7 @@ Navegador ──login──► lobot-chat (Next.js, porta 3065, SRV-POWER-BI)
   dela em `config/perfis.yaml` do Lobot. E-mail fora dos perfis = sem acesso.
 - O log do Lobot (`lobot-log.sqlite`) registra cada consulta com o e-mail de quem perguntou.
 - As chaves do site (Claude, Supabase) **não** são repassadas ao Lobot.
-- Versão 1: sem exportar para Excel e sem histórico salvo (a conversa some ao recarregar a página).
+- Sem exportar para Excel. As conversas ficam salvas no próprio servidor (ver "Conversas salvas").
 
 ## Instalação no SRV-POWER-BI
 
@@ -113,6 +113,14 @@ ajustes feitos à mão num perfil de modelo se perdem. As sugestões da tela ini
 à mão só têm a lista `usuarios` alterada e não podem ficar vazios. Ao gravar, a tela guarda a versão anterior em
 `perfis.yaml.bak` e recusa o que o Lobot não aceita (um e-mail em dois perfis, perfil sem usuário). Perfis `teste-*`
 não aparecem. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.
+
+## Conversas salvas
+Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
+`C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.
+- Cada pessoa vê só as próprias conversas, na barra à esquerda do chat (no celular, botão ☰), e pode apagá-las.
+- O admin abre as de qualquer um em **Usuários → Conversas** (só leitura).
+- Conversa parada há mais de **90 dias** é apagada sozinha; remover o acesso de alguém apaga as conversas dela.
+- A pasta `dados` está no `.gitignore`: o `git pull` não mexe nela. Inclua-a no backup do servidor.
 
 ## Atualizar
 - **Lobot** (ferramenta nova, ajuste): copie os arquivos novos para `C:\apps\lobot`, rode `npm run build` e

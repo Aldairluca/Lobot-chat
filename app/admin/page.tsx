@@ -136,7 +136,7 @@ export default function Admin() {
   }
 
   function remover(u: Usuario) {
-    if (!confirm(`Remover o acesso de ${u.email}? A conta é apagada e o e-mail sai do perfil.`)) return;
+    if (!confirm(`Remover o acesso de ${u.email}? A conta é apagada, o e-mail sai do perfil e as conversas salvas são apagadas.`)) return;
     pedir('DELETE', { email: u.email }, `Acesso de ${u.email} removido.`);
   }
 
@@ -287,6 +287,11 @@ export default function Admin() {
                           {u.temConta ? quando(u.ultimoAcesso) : '—'}
                         </td>
                         <td className="whitespace-nowrap px-4 py-2 text-right">
+                          {u.temConta && (
+                            <Link href={`/admin/conversas?usuario=${encodeURIComponent(u.email)}`} className={botaoLeve}>
+                              Conversas
+                            </Link>
+                          )}
                           <button disabled={ocupado} onClick={() => novaSenha(u)} className={botaoLeve}>
                             {u.temConta ? 'Nova senha' : 'Criar login'}
                           </button>

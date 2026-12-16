@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
+import { salvarTroca, type MensagemSalva } from '@/lib/conversas';
 import { chamarFerramenta, sessoesDoUsuario } from '@/lib/lobot';
 import { supabaseServidor } from '@/lib/supabase-server';
 
@@ -47,8 +48,10 @@ export async function POST(req: Request) {
   if (!user?.email) return NextResponse.json({ erro: 'Sessão expirada. Entre de novo.' }, { status: 401 });
 
   let mensagens: Mensagem[];
+  let conversaId: string | null = null;
   try {
     const corpo = await req.json();
+    if (typeof corpo?.conversaId === 'string' && corpo.conversaId) conversaId = corpo.conversaId;
     mensagens = (Array.isArray(corpo?.mensagens) ? corpo.mensagens : [])
       .filter((m: Mensagem) => (m?.papel === 'usuario' || m?.papel === 'lobot') && typeof m.texto === 'string' && m.texto.trim())
       .slice(-MAX_MENSAGENS)
@@ -66,8 +69,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: 'ANTHROPIC_API_KEY não está definida no .env.local do lobot-chat.' }, { status: 500 });
   }
 
+  const resposta = await responder(user.email, mensagens);
+
+  // Guarda a pergunta e a resposta (inclusive erro). Se o salvamento falhar, a resposta sai mesmo assim.
   try {
-    const sessoes = await sessoesDoUsuario(user.email);
+    conversaId = salvarTroca(user.email, conversaId, mensagens[mensagens.length - 1].texto, resposta);
+  } catch (e) {
+    console.error('[lobot-chat] não salvei a conversa:', e instanceof Error ? e.message : String(e));
+  }
+
+  return resposta.erro
+    ? NextResponse.json({ erro: resposta.texto, conversaId }, { status: 500 })
+    : NextResponse.json({ texto: resposta.texto, ferramentas: resposta.ferramentas, conversaId });
+}
+
+/** Conversa com o Claude, chamando as ferramentas do Lobot, até sair a resposta. */
+async function responder(email: string, mensagens: Mensagem[]): Promise<MensagemSalva> {
+  try {
+    const sessoes = await sessoesDoUsuario(email);
     const ferramentas: Anthropic.Tool[] = sessoes.flatMap((s) =>
       s.ferramentas.map((f) => ({
         name: f.nome,
@@ -75,7 +94,7 @@ export async function POST(req: Request) {
         input_schema: f.esquema as Anthropic.Tool['input_schema'],
       })),
     );
-    const system = [promptBase(user.email), ...sessoes.map((s) => `\n=== Módulo ${s.modulo} ===\n${s.instrucoes}`)].join('\n');
+    const system = [promptBase(email), ...sessoes.map((s) => `\n=== Módulo ${s.modulo} ===\n${s.instrucoes}`)].join('\n');
 
     const anthropic = new Anthropic();
     const modelo = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
@@ -94,7 +113,7 @@ export async function POST(req: Request) {
           .map((b) => b.text)
           .join('\n')
           .trim();
-        return NextResponse.json({ texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas });
+        return { papel: 'lobot', texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas };
       }
 
       historico.push({ role: 'assistant', content: resp.content });
@@ -112,10 +131,10 @@ export async function POST(req: Request) {
       }
       historico.push({ role: 'user', content: resultados });
     }
-    return NextResponse.json({ texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas });
+    return { papel: 'lobot', texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error('[lobot-chat]', msg);
-    return NextResponse.json({ erro: msg }, { status: 500 });
+    return { papel: 'lobot', texto: msg, erro: true };
   }
 }

@@ -6,6 +6,7 @@
  */
 import { NextResponse } from 'next/server';
 import type { User } from '@supabase/supabase-js';
+import { apagarConversasDe } from '@/lib/conversas';
 import { encerrarSessoesDe } from '@/lib/lobot';
 import { definirPerfil, ehAdmin, lerPerfis, perfilDe, perfilDoVendedor, perfisParaEscolher } from '@/lib/perfis';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -192,7 +193,7 @@ export async function PATCH(req: Request) {
   }
 }
 
-/** Tira o acesso: apaga a conta e tira o e-mail do perfis.yaml. */
+/** Tira o acesso: apaga a conta, tira o e-mail do perfis.yaml e apaga as conversas salvas da pessoa. */
 export async function DELETE(req: Request) {
   try {
     const eu = await admin();
@@ -208,6 +209,7 @@ export async function DELETE(req: Request) {
       if (error) throw new Recusa(`O e-mail saiu do perfil, mas o Supabase não apagou a conta: ${error.message}`);
     }
     await encerrarSessoesDe(email);
+    apagarConversasDe(email);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return responder(e);

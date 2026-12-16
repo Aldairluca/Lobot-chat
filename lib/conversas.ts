@@ -4,12 +4,15 @@
  *
  * Cada pessoa vê só as próprias conversas; o admin pode abrir as de qualquer um (tela Usuários).
  * Conversa parada há mais de DIAS_GUARDAR dias é apagada sozinha.
+ *
+ * Usa o SQLite que já vem no Node (node:sqlite, Node 22.13+): nada para compilar no servidor. É carregado com
+ * process.getBuiltinModule para o Next não tentar empacotá-lo.
  */
 import 'server-only';
-import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 
 export const DIAS_GUARDAR = 90;
 const LIMPEZA_MS = 60 * 60 * 1000;
@@ -29,15 +32,15 @@ export interface MensagemSalva {
 }
 
 // Guardado no globalThis para sobreviver ao recarregamento em modo dev.
-const g = globalThis as unknown as { __conversasDb?: Database.Database; __conversasLimpeza?: number };
+const g = globalThis as unknown as { __conversasDb?: DatabaseSync; __conversasLimpeza?: number };
 
-function banco(): Database.Database {
+function banco(): DatabaseSync {
   if (g.__conversasDb) return g.__conversasDb;
   const arquivo = process.env.CONVERSAS_DB || path.join(process.cwd(), 'dados', 'conversas.sqlite');
   mkdirSync(path.dirname(arquivo), { recursive: true });
-  const db = new Database(arquivo);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
+  const db = new DatabaseSync(arquivo);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS conversas (
       id TEXT PRIMARY KEY,
@@ -63,7 +66,7 @@ function banco(): Database.Database {
 }
 
 /** Apaga conversas paradas há mais de DIAS_GUARDAR dias (no máximo uma vez por hora). */
-function limpar(db: Database.Database): void {
+function limpar(db: DatabaseSync): void {
   const agora = Date.now();
   if (g.__conversasLimpeza && agora - g.__conversasLimpeza < LIMPEZA_MS) return;
   g.__conversasLimpeza = agora;
@@ -81,26 +84,27 @@ export function listarConversas(usuario: string, limite = 200): ConversaResumo[]
       `SELECT id, titulo, atualizada_em AS atualizadaEm FROM conversas
        WHERE usuario = ? ORDER BY atualizada_em DESC LIMIT ?`,
     )
-    .all(norm(usuario), limite) as ConversaResumo[];
+    .all(norm(usuario), limite) as unknown as ConversaResumo[];
 }
 
 /** Dono da conversa, ou null se ela não existe. */
 export function donoDa(id: string): string | null {
-  const r = banco().prepare('SELECT usuario FROM conversas WHERE id = ?').get(id) as { usuario: string } | undefined;
+  const r = banco().prepare('SELECT usuario FROM conversas WHERE id = ?').get(id) as unknown as { usuario: string } | undefined;
   return r?.usuario ?? null;
 }
 
 export function lerConversa(id: string): { titulo: string; usuario: string; mensagens: MensagemSalva[] } | null {
   const db = banco();
-  const c = db.prepare('SELECT titulo, usuario FROM conversas WHERE id = ?').get(id) as
+  const c = db.prepare('SELECT titulo, usuario FROM conversas WHERE id = ?').get(id) as unknown as
     | { titulo: string; usuario: string }
     | undefined;
   if (!c) return null;
   const linhas = db
     .prepare('SELECT papel, texto, ferramentas, erro FROM mensagens WHERE conversa_id = ? ORDER BY id')
-    .all(id) as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number }[];
+    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number }[];
   return {
-    ...c,
+    titulo: c.titulo,
+    usuario: c.usuario,
     mensagens: linhas.map((l) => ({
       papel: l.papel,
       texto: l.texto,
@@ -118,7 +122,8 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
   const db = banco();
   const u = norm(usuario);
   const agora = new Date().toISOString();
-  const grava = db.transaction(() => {
+  db.exec('BEGIN');
+  try {
     let conversa = id && donoDa(id) === u ? id : null;
     if (!conversa) {
       conversa = randomUUID();
@@ -145,9 +150,12 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       resposta.erro ? 1 : 0,
       agora,
     );
+    db.exec('COMMIT');
     return conversa;
-  });
-  return grava();
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 export function apagarConversa(id: string): void {
@@ -156,5 +164,5 @@ export function apagarConversa(id: string): void {
 
 /** Apaga todas as conversas de alguém (ao remover o acesso da pessoa). */
 export function apagarConversasDe(usuario: string): number {
-  return banco().prepare('DELETE FROM conversas WHERE usuario = ?').run(norm(usuario)).changes;
+  return Number(banco().prepare('DELETE FROM conversas WHERE usuario = ?').run(norm(usuario)).changes);
 }

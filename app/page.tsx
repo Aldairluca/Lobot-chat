@@ -82,7 +82,7 @@ export default function Chat() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex min-w-0 items-baseline gap-3">
           <div className="shrink-0 font-semibold">
             Lobot <span className="text-lobato">·</span> Lobato
@@ -116,8 +116,8 @@ export default function Chat() {
         <div className="mx-auto max-w-4xl px-4 py-6">
           {mensagens.length === 0 && (
             <div className="mt-16 text-center">
-              <h1 className="text-2xl font-semibold">O que você quer saber hoje?</h1>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+              <h1 className="text-3xl font-semibold">O que você quer saber hoje?</h1>
+              <p className="mt-3 text-base text-zinc-500 dark:text-zinc-400">
                 {especialista ? (
                   <>
                     Quem responde é o seu <span className="font-medium text-lobato dark:text-orange-300">{especialista}</span>, com dados do
@@ -127,12 +127,12 @@ export default function Chat() {
                   'Respostas de especialistas, com dados do CISS e conforme o seu perfil de acesso.'
                 )}
               </p>
-              <div className="mx-auto mt-8 grid max-w-2xl gap-2 sm:grid-cols-2">
+              <div className="mx-auto mt-8 grid max-w-2xl gap-3 sm:grid-cols-2">
                 {SUGESTOES.map((s) => (
                   <button
                     key={s}
                     onClick={() => enviar(s)}
-                    className="rounded-xl border border-zinc-200 bg-white p-3 text-left text-sm hover:border-lobato dark:border-zinc-800 dark:bg-zinc-900"
+                    className="rounded-xl border border-zinc-200 bg-white p-4 text-left text-base hover:border-lobato dark:border-zinc-800 dark:bg-zinc-900"
                   >
                     {s}
                   </button>
@@ -144,12 +144,12 @@ export default function Chat() {
           {mensagens.map((m, i) =>
             m.papel === 'usuario' ? (
               <div key={i} className="my-4 flex justify-end">
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-white">{m.texto}</div>
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-base text-white">{m.texto}</div>
               </div>
             ) : (
               <div key={i} className="my-4">
                 <div
-                  className={`resposta rounded-2xl border px-4 py-3 ${m.erro ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
+                  className={`resposta rounded-2xl border px-4 py-3 text-base ${m.erro ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}
                 >
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
@@ -189,12 +189,12 @@ export default function Chat() {
             }}
             rows={1}
             placeholder="Pergunte sobre vendas, margem, clientes, estoque…"
-            className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
+            className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 text-base outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
           />
           <button
             type="submit"
             disabled={pensando || !texto.trim()}
-            className="rounded-xl bg-lobato px-5 font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
+            className="rounded-xl bg-lobato px-5 text-base font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
           >
             Enviar
           </button>

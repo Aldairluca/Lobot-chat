@@ -83,6 +83,20 @@ O chat usa uma cópia do Lobot instalada no próprio servidor.
    ```
 5. Acesse de um computador da rede: `http://172.29.0.150:3060` (ou pelo Tailscale).
 
+## Usuários (tela de admin)
+Quem está no perfil `admin` do `perfis.yaml` vê o link **Usuários** no topo do chat (`/admin`). Lá dá para:
+- **criar acesso**: e-mail, senha e perfil. Cria a conta no Supabase e coloca o e-mail no perfil do Lobot;
+- **mudar o perfil** de alguém (vale na próxima pergunta, a sessão do Lobot dela é reaberta);
+- **trocar a senha** (ou criar o login de um e-mail que só estava no `perfis.yaml`);
+- **remover o acesso** (apaga a conta e tira o e-mail do perfil).
+
+Precisa da `SUPABASE_SERVICE_ROLE_KEY` no `.env.local` (Supabase → Project Settings → API → service_role).
+
+O que cada perfil enxerga (módulos, lojas, ver vendedores, desconto, margem, especialista) continua sendo editado à
+mão no `perfis.yaml`; a tela só mexe nas listas `usuarios`. Ao gravar, ela guarda a versão anterior em
+`perfis.yaml.bak` e recusa mudanças que o Lobot não aceita (um e-mail em dois perfis, um perfil sem nenhum usuário).
+Perfis `teste-*` não aparecem na tela. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.
+
 ## Atualizar
 - **Lobot** (ferramenta nova, ajuste): copie os arquivos novos para `C:\apps\lobot`, rode `npm run build` e
   `pm2 restart lobot-chat` (as sessões do Lobot reabrem com o código novo).

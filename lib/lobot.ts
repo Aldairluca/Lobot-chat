@@ -122,6 +122,20 @@ export async function sessoesDoUsuario(usuario: string): Promise<Sessao[]> {
   return ok;
 }
 
+/** Fecha as sessões do Lobot do usuário, para a próxima pergunta já abrir com o perfil novo. */
+export async function encerrarSessoesDe(usuario: string): Promise<void> {
+  const prefixo = `${usuario.trim().toLowerCase()}|`;
+  for (const [chave, p] of [...sessoes]) {
+    if (!chave.startsWith(prefixo)) continue;
+    sessoes.delete(chave);
+    try {
+      await (await p).client.close();
+    } catch {
+      // Sessão que nem abriu: nada a fechar.
+    }
+  }
+}
+
 /**
  * Nome do especialista do perfil do usuário (campo especialista do config/perfis.yaml do Lobot). Lido das
  * instruções que o próprio Lobot monta ("Você atende como: X."), para a regra de perfil ficar só no Lobot.

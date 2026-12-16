@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -24,6 +25,7 @@ export default function Chat() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [especialista, setEspecialista] = useState('');
+  const [admin, setAdmin] = useState(false);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
@@ -35,7 +37,10 @@ export default function Chat() {
       .then(({ data }) => setEmail(data.user?.email ?? ''));
     fetch('/api/perfil')
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setEspecialista(d?.especialista ?? ''))
+      .then((d) => {
+        setEspecialista(d?.especialista ?? '');
+        setAdmin(Boolean(d?.admin));
+      })
       .catch(() => {});
   }, []);
 
@@ -94,6 +99,11 @@ export default function Chat() {
             <button onClick={() => setMensagens([])} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               Nova conversa
             </button>
+          )}
+          {admin && (
+            <Link href="/admin" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              Usuários
+            </Link>
           )}
           <BotaoTema />
           <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
@@ -155,7 +165,7 @@ export default function Chat() {
             ),
           )}
 
-          {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">Consultando o CISS…</div>}
+          {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}
           <div ref={fim} />
         </div>
       </main>

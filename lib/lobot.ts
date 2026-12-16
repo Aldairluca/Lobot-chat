@@ -10,6 +10,7 @@ import 'server-only';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import path from 'node:path';
+import { sincronizarModelos } from './perfis';
 
 export interface FerramentaLobot {
   /** Nome que o Claude vê: modulo__ferramenta. */
@@ -33,7 +34,11 @@ const OCULTAS = new Set(['exportar']);
 const OCIOSO_MS = 15 * 60 * 1000;
 
 // Guardado no globalThis para sobreviver ao recarregamento em modo dev.
-const g = globalThis as unknown as { __lobotSessoes?: Map<string, Promise<Sessao>>; __lobotFaxina?: NodeJS.Timeout };
+const g = globalThis as unknown as {
+  __lobotSessoes?: Map<string, Promise<Sessao>>;
+  __lobotFaxina?: NodeJS.Timeout;
+  __lobotModelosOk?: boolean;
+};
 const sessoes = (g.__lobotSessoes ??= new Map());
 
 if (!g.__lobotFaxina) {
@@ -109,6 +114,17 @@ function sessao(usuario: string, modulo: string): Promise<Sessao> {
  * fica de fora; se nenhum abrir, o usuário não está liberado no Lobot.
  */
 export async function sessoesDoUsuario(usuario: string): Promise<Sessao[]> {
+  // Uma vez por processo (a cada pm2 restart), antes de abrir qualquer sessão: os perfis de modelo já cadastrados
+  // passam a seguir o modelo atual (ex.: gerente de loja sem faturamento).
+  if (!g.__lobotModelosOk) {
+    try {
+      const alterados = sincronizarModelos();
+      if (alterados.length) console.log('[lobot-chat] perfis ajustados ao modelo:', alterados.join(', '));
+      g.__lobotModelosOk = true;
+    } catch (e) {
+      console.error('[lobot-chat] não consegui ajustar os perfis ao modelo:', e instanceof Error ? e.message : String(e));
+    }
+  }
   const resultados = await Promise.allSettled(modulosConfigurados().map((m) => sessao(usuario, m)));
   const ok = resultados.filter((r): r is PromiseFulfilledResult<Sessao> => r.status === 'fulfilled').map((r) => r.value);
   if (!ok.length) {

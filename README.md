@@ -99,7 +99,7 @@ Precisa da `SUPABASE_SERVICE_ROLE_KEY` no `.env.local` (Supabase → Project Set
 Perfis que a tela oferece (modelos em `lib/perfis.ts`, copiados dos MODELOS comentados no `perfis.yaml`):
 | Perfil | Vê |
 | --- | --- |
-| `gestor-matriz`, `gestor-manoa`, `gestor-cd`, `gestor-terra-nova` | vendas e ressuprimento só da loja dele, com equipe, descontos e margem |
+| `gestor-matriz`, `gestor-manoa`, `gestor-cd`, `gestor-terra-nova` | gerente de loja: só estoque, preço, transferências e entregas da loja dele. **Não** vê faturamento, margem, totais de venda, ranking/descontos da equipe nem clientes |
 | `logistica` | entregas, transferências, estoque; sem margem, desconto nem vendedores |
 | `financeiro` | módulo financeiro (contas a receber e a pagar, cartões, conciliação), todas as lojas |
 | `compras` | giro, ruptura, itens parados, pedidos, margem por produto; sem vendedores nem descontos |
@@ -107,7 +107,9 @@ Perfis que a tela oferece (modelos em `lib/perfis.ts`, copiados dos MODELOS come
 | perfis feitos à mão (ex.: `admin`) | o que estiver no `perfis.yaml` |
 
 O perfil de modelo é **criado** no `perfis.yaml` quando entra a primeira pessoa e **apagado** quando sai a última
-(o Lobot não aceita perfil vazio); ajustes feitos à mão num perfil de modelo se perdem quando ele é apagado. Perfis feitos
+(o Lobot não aceita perfil vazio). A cada `pm2 restart`, os perfis de modelo que já estão no arquivo são **reescritos
+conforme o modelo atual** (mantendo os usuários): uma regra mais restrita vale também para quem já foi cadastrado, e
+ajustes feitos à mão num perfil de modelo se perdem. As sugestões da tela inicial seguem as ferramentas do perfil. Perfis feitos
 à mão só têm a lista `usuarios` alterada e não podem ficar vazios. Ao gravar, a tela guarda a versão anterior em
 `perfis.yaml.bak` e recusa o que o Lobot não aceita (um e-mail em dois perfis, perfil sem usuário). Perfis `teste-*`
 não aparecem. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.

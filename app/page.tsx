@@ -14,18 +14,28 @@ interface Mensagem {
   erro?: boolean;
 }
 
-const SUGESTOES = [
-  'Qual foi o faturamento e a margem de ontem por loja?',
-  'Ranking dos vendedores no mês passado',
-  'Quais clientes frequentes pararam de comprar?',
-  'Quais itens pararam de vender em novembro comparado a outubro?',
+/**
+ * Sugestões da tela inicial, cada uma com a ferramenta do Lobot que ela usa. Só aparecem as que o perfil do
+ * usuário libera (ex.: gerente de loja não vê a de faturamento), no máximo 4, na ordem abaixo.
+ */
+const SUGESTOES: { texto: string; ferramenta: string }[] = [
+  { texto: 'Qual foi o faturamento e a margem de ontem por loja?', ferramenta: 'faturamento_margem' },
+  { texto: 'Ranking dos vendedores no mês passado', ferramenta: 'performance_vendedores' },
+  { texto: 'Quais clientes frequentes pararam de comprar?', ferramenta: 'clientes_parados' },
+  { texto: 'Quais itens pararam de vender em novembro comparado a outubro?', ferramenta: 'itens_que_pararam' },
+  { texto: 'O que preciso pedir de transferência ao CD?', ferramenta: 'sugestao_transferencia' },
+  { texto: 'Quais pedidos de transferência estão em aberto?', ferramenta: 'pedidos_transferencia_abertos' },
+  { texto: 'Quantas entregas saíram ontem?', ferramenta: 'entregas_periodo' },
+  { texto: 'Qual o estoque e o preço do cimento?', ferramenta: 'estoque_preco' },
 ];
+const MAX_SUGESTOES = 4;
 
 export default function Chat() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [especialista, setEspecialista] = useState('');
   const [admin, setAdmin] = useState(false);
+  const [liberadas, setLiberadas] = useState<string[] | null>(null);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
@@ -40,6 +50,7 @@ export default function Chat() {
       .then((d) => {
         setEspecialista(d?.especialista ?? '');
         setAdmin(Boolean(d?.admin));
+        setLiberadas(Array.isArray(d?.ferramentas) ? d.ferramentas : []);
       })
       .catch(() => {});
   }, []);
@@ -73,6 +84,11 @@ export default function Chat() {
       setPensando(false);
     }
   }
+
+  // Antes de saber o perfil, nenhuma sugestão (para não mostrar uma que o perfil não pode usar).
+  const sugestoes = SUGESTOES.filter((s) => liberadas?.includes(s.ferramenta))
+    .slice(0, MAX_SUGESTOES)
+    .map((s) => s.texto);
 
   async function sair() {
     await supabaseNavegador().auth.signOut();
@@ -128,7 +144,7 @@ export default function Chat() {
                 )}
               </p>
               <div className="mx-auto mt-8 grid max-w-2xl gap-3 sm:grid-cols-2">
-                {SUGESTOES.map((s) => (
+                {sugestoes.map((s) => (
                   <button
                     key={s}
                     onClick={() => enviar(s)}

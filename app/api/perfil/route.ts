@@ -18,10 +18,13 @@ export async function GET() {
 
   const admin = ehAdmin(user.email);
   try {
-    return NextResponse.json({ especialista: especialistaDe(await sessoesDoUsuario(user.email)), admin });
+    const sessoes = await sessoesDoUsuario(user.email);
+    // Ferramentas liberadas para o perfil: a tela só sugere perguntas que ele consegue fazer.
+    const ferramentas = [...new Set(sessoes.flatMap((s) => s.ferramentas.map((f) => f.original)))];
+    return NextResponse.json({ especialista: especialistaDe(sessoes), admin, ferramentas });
   } catch (e) {
     // Sem perfil no Lobot: o topo fica sem o especialista; o erro aparece quando a pessoa perguntar.
     console.error('[lobot-chat] perfil:', e instanceof Error ? e.message : String(e));
-    return NextResponse.json({ especialista: null, admin });
+    return NextResponse.json({ especialista: null, admin, ferramentas: [] });
   }
 }

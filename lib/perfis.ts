@@ -26,18 +26,36 @@ const ehPerfilDeTeste = (nome: string) => nome.startsWith('teste-');
 
 type Modelo = Record<string, string | number | boolean | (string | number)[]>;
 
-/** Gestor de loja: vendas e ressuprimento só da loja dele, com equipe, descontos e margem. */
+/**
+ * Gerente de loja: só a operação da loja dele (estoque, preço, transferências, entregas).
+ * NÃO vê faturamento, margem nem totais de venda da loja (faturamento_margem, comparar_itens, diagnostico_queda,
+ * simular_retirada_mix ficam fora), nem ranking e descontos da equipe, nem clientes (clientes_parados fora).
+ * itens_que_pararam foi liberado pela diretoria, mas o Lobot o bloqueia em perfil sem margem (ainda não esconde
+ * custo/margem); entra aqui quando o Lobot passar a esconder.
+ * Decisão da diretoria em 16/12/2026.
+ */
 function gestor(perfil: string, loja: number, especialista: string): Modelo {
   return {
     perfil,
     especialista,
     instrucoes:
-      'Foque no resultado da loja e da equipe; aponte o que precisa de ação (vendedor abaixo, cliente parado, ruptura).',
+      'Foque na operação da loja: estoque, ruptura, transferências do CD e entregas. Não informe faturamento, margem, '
+      + 'lucro nem totais de venda da loja, nem números por vendedor, e não mostre nomes ou dados de clientes; se pedirem, '
+      + 'explique que o perfil não tem acesso.',
     modulos: ['vendas', 'ressuprimento'],
     lojas: [loja],
-    ver_vendedores: true,
-    ver_desconto: true,
-    ver_margem: true,
+    ver_vendedores: false,
+    ver_desconto: false,
+    ver_margem: false,
+    ferramentas: [
+      'estoque_preco',
+      'situacao_item',
+      'sugestao_transferencia',
+      'pedidos_transferencia_abertos',
+      'transferencias_cd',
+      'entregas_periodo',
+      'itens_entrega',
+    ],
   };
 }
 
@@ -239,10 +257,7 @@ export function definirPerfil(email: string, perfil: string | null): void {
   if (perfil !== null) {
     let item = itens(doc).find((i) => nomeDe(i) === perfil);
     if (!item) {
-      const modelo = modeloDe(perfil)!;
-      const { perfil: nome, especialista, instrucoes, ...resto } = modelo;
-      item = doc.createNode({ perfil: nome, especialista, instrucoes, usuarios: [e], ...resto }) as YAMLMap;
-      for (const par of item.items) if (isSeq(par.value)) par.value.flow = true;
+      item = noDoModelo(doc, modeloDe(perfil)!, [e]);
       item.spaceBefore = true;
       item.commentBefore = ' Criado pela tela de usuários do Lobot Chat.';
       raiz(doc).items.push(item);
@@ -264,10 +279,50 @@ export function definirPerfil(email: string, perfil: string | null): void {
     }
   }
 
+  gravar(doc);
+}
+
+/** Nó YAML de um perfil a partir do modelo, na ordem perfil, especialista, instrucoes, usuarios, resto. */
+function noDoModelo(doc: Document, modelo: Modelo, usuarios: unknown[]): YAMLMap {
+  const { perfil, especialista, instrucoes, ...resto } = modelo;
+  const item = doc.createNode({ perfil, especialista, instrucoes, usuarios: [], ...resto }) as YAMLMap;
+  for (const par of item.items) if (isSeq(par.value)) par.value.flow = true;
+  const seq = usuariosDe(item)!;
+  for (const u of usuarios) seq.add(u);
+  return item;
+}
+
+function gravar(doc: Document): void {
   const destino = arquivo();
   const temp = `${destino}.tmp`;
   copyFileSync(destino, `${destino}.bak`);
   // Mesmo estilo do arquivo escrito à mão: [a, b] sem espaços e sem quebrar listas longas.
   writeFileSync(temp, doc.toString({ flowCollectionPadding: false, lineWidth: 0 }), 'utf8');
   renameSync(temp, destino);
+}
+
+/**
+ * Deixa os perfis de modelo que já estão no arquivo (gestor-*, logistica, financeiro, compras, vendedor-<código>)
+ * iguais ao modelo atual, mantendo os usuários. Assim uma regra mais restrita no modelo vale também para quem já foi
+ * cadastrado. Devolve os perfis alterados (vazio = nada mudou e o arquivo não foi gravado).
+ */
+export function sincronizarModelos(): string[] {
+  const doc = abrir();
+  const alterados: string[] = [];
+  for (const item of itens(doc)) {
+    const nome = nomeDe(item);
+    const modelo = nome ? modeloDe(nome) : null;
+    if (!nome || !modelo) continue;
+    const usuarios = usuariosDe(item)?.items ?? [];
+    const { usuarios: _u, ...atual } = (item.toJSON() ?? {}) as Record<string, unknown>;
+    if (JSON.stringify(Object.entries(atual).sort()) === JSON.stringify(Object.entries(modelo).sort())) continue;
+    const novo = noDoModelo(doc, modelo, usuarios);
+    novo.spaceBefore = item.spaceBefore;
+    novo.commentBefore = item.commentBefore;
+    const seq = raiz(doc);
+    seq.items[seq.items.indexOf(item)] = novo;
+    alterados.push(nome);
+  }
+  if (alterados.length) gravar(doc);
+  return alterados;
 }

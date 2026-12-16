@@ -5,7 +5,7 @@ Login por e-mail e senha (Supabase); a IA é o Claude via API; os dados vêm do 
 (só leitura, tabelas e colunas liberadas, sem CPF/telefone, limites e log de cada consulta).
 
 ```
-Navegador ──login──► lobot-chat (Next.js, porta 3060, SRV-POWER-BI)
+Navegador ──login──► lobot-chat (Next.js, porta 3065, SRV-POWER-BI)
                         │  pergunta + ferramentas
                         ├──────────────► Claude (API da Anthropic)
                         │  ferramenta pedida pelo Claude
@@ -66,9 +66,13 @@ O chat usa uma cópia do Lobot instalada no próprio servidor.
 > pessoas. Enquanto o DBA não cria, o chat usa o mesmo usuário do Lobot do seu PC. Mantenha a v1 restrita a você e à gestão.
 
 ### 4. O chat
-1. Copie esta pasta para `C:\apps\lobot-chat`.
-2. Copie `.env.example` para `.env.local` e preencha (Supabase, chave do Claude, `LOBOT_DIR=C:\apps\lobot`).
-   **Não use `#` nos valores.**
+1. Baixe o código do GitHub (pede login do GitHub se o repositório for privado):
+   ```
+   git clone https://github.com/Aldairluca/Lobot-chat.git C:\apps\lobot-chat
+   ```
+2. Copie `.env.example` para `.env.local` e preencha: Supabase (URL, chave anon e `SUPABASE_SERVICE_ROLE_KEY`),
+   chave do Claude, `LOBOT_DIR=C:\apps\lobot` e `LOBOT_MODULOS=vendas,financeiro,ressuprimento`.
+   **Não use `#` nos valores.** O `.env.local` nunca vai para o git.
 3. No PowerShell do servidor:
    ```
    cd C:\apps\lobot-chat
@@ -79,9 +83,9 @@ O chat usa uma cópia do Lobot instalada no próprio servidor.
    ```
 4. Libere a porta no firewall do Windows (só rede interna):
    ```
-   New-NetFirewallRule -DisplayName "Lobot Chat 3060" -Direction Inbound -Protocol TCP -LocalPort 3060 -Action Allow -Profile Domain,Private
+   New-NetFirewallRule -DisplayName "Lobot Chat 3065" -Direction Inbound -Protocol TCP -LocalPort 3065 -Action Allow -Profile Domain,Private
    ```
-5. Acesse de um computador da rede: `http://172.29.0.150:3060` (ou pelo Tailscale).
+5. Acesse de um computador da rede: `http://172.29.0.150:3065` (ou pelo Tailscale).
 
 ## Usuários (tela de admin)
 Quem está no perfil `admin` do `perfis.yaml` vê o link **Usuários** no topo do chat (`/admin`). Lá dá para:
@@ -111,7 +115,16 @@ não aparecem. Ninguém pode mudar o próprio perfil nem remover o próprio aces
 ## Atualizar
 - **Lobot** (ferramenta nova, ajuste): copie os arquivos novos para `C:\apps\lobot`, rode `npm run build` e
   `pm2 restart lobot-chat` (as sessões do Lobot reabrem com o código novo).
-- **Chat**: copie os arquivos, `npm run build`, `pm2 restart lobot-chat`.
+- **Chat**: a pasta `C:\apps\lobot-chat` está ligada ao GitHub (branch `master`). Depois do push, no PowerShell do servidor:
+  ```
+  cd C:\apps\lobot-chat
+  git pull
+  npm install        # só quando mudar package.json (dependência nova)
+  npm run build
+  pm2 restart lobot-chat
+  ```
+  Mudança no `.env.local` (chave, `LOBOT_MODULOS`) só precisa do `pm2 restart lobot-chat`.
+  Se o navegador mostrar a versão antiga, recarregue com Ctrl+F5.
 
 ## Problemas comuns
 | Mensagem | Causa |

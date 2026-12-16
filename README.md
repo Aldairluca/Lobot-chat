@@ -92,10 +92,21 @@ Quem está no perfil `admin` do `perfis.yaml` vê o link **Usuários** no topo d
 
 Precisa da `SUPABASE_SERVICE_ROLE_KEY` no `.env.local` (Supabase → Project Settings → API → service_role).
 
-O que cada perfil enxerga (módulos, lojas, ver vendedores, desconto, margem, especialista) continua sendo editado à
-mão no `perfis.yaml`; a tela só mexe nas listas `usuarios`. Ao gravar, ela guarda a versão anterior em
-`perfis.yaml.bak` e recusa mudanças que o Lobot não aceita (um e-mail em dois perfis, um perfil sem nenhum usuário).
-Perfis `teste-*` não aparecem na tela. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.
+Perfis que a tela oferece (modelos em `lib/perfis.ts`, copiados dos MODELOS comentados no `perfis.yaml`):
+| Perfil | Vê |
+| --- | --- |
+| `gestor-matriz`, `gestor-manoa`, `gestor-cd`, `gestor-terra-nova` | vendas e ressuprimento só da loja dele, com equipe, descontos e margem |
+| `logistica` | entregas, transferências, estoque; sem margem, desconto nem vendedores |
+| `financeiro` | módulo financeiro (contas a receber e a pagar, cartões, conciliação), todas as lojas |
+| `compras` | giro, ruptura, itens parados, pedidos, margem por produto; sem vendedores nem descontos |
+| `vendedor-<código>` | um perfil por vendedor (a tela pede o código do CISS): só as próprias vendas e clientes, sem margem |
+| perfis feitos à mão (ex.: `admin`) | o que estiver no `perfis.yaml` |
+
+O perfil de modelo é **criado** no `perfis.yaml` quando entra a primeira pessoa e **apagado** quando sai a última
+(o Lobot não aceita perfil vazio); ajustes feitos à mão num perfil de modelo se perdem quando ele é apagado. Perfis feitos
+à mão só têm a lista `usuarios` alterada e não podem ficar vazios. Ao gravar, a tela guarda a versão anterior em
+`perfis.yaml.bak` e recusa o que o Lobot não aceita (um e-mail em dois perfis, perfil sem usuário). Perfis `teste-*`
+não aparecem. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.
 
 ## Atualizar
 - **Lobot** (ferramenta nova, ajuste): copie os arquivos novos para `C:\apps\lobot`, rode `npm run build` e

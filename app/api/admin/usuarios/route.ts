@@ -7,7 +7,7 @@
 import { NextResponse } from 'next/server';
 import type { User } from '@supabase/supabase-js';
 import { encerrarSessoesDe } from '@/lib/lobot';
-import { definirPerfil, ehAdmin, lerPerfis, perfilDe, perfisDaTela } from '@/lib/perfis';
+import { definirPerfil, ehAdmin, lerPerfis, perfilDe, perfilDoVendedor, perfisParaEscolher } from '@/lib/perfis';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { supabaseServidor } from '@/lib/supabase-server';
 
@@ -69,9 +69,18 @@ function lerSenha(v: unknown): string {
   return s;
 }
 
-function lerPerfil(v: unknown): string {
+/** Opção da tela que vira um perfil individual vendedor-<código>. */
+const OPCAO_VENDEDOR = 'vendedor';
+
+/** Perfil escolhido na tela; para vendedor, o perfil individual com o código dele. */
+function lerPerfil(v: unknown, codigoVendedor: unknown): string {
   const p = typeof v === 'string' ? v.trim() : '';
-  if (!perfisDaTela().some((x) => x.perfil === p)) throw new Recusa('Escolha um perfil da lista.');
+  if (p === OPCAO_VENDEDOR) {
+    const codigo = Number(String(codigoVendedor ?? '').trim());
+    if (!Number.isInteger(codigo) || codigo <= 0) throw new Recusa('Informe o código do vendedor no CISS (só números).');
+    return perfilDoVendedor(codigo);
+  }
+  if (!perfisParaEscolher().some((x) => x.perfil === p)) throw new Recusa('Escolha um perfil da lista.');
   return p;
 }
 
@@ -113,7 +122,7 @@ export async function GET() {
 
     return NextResponse.json({
       usuarios: [...lista.values()].sort((a, b) => a.email.localeCompare(b.email)),
-      perfis: perfisDaTela().map(({ perfil, especialista }) => ({ perfil, especialista })),
+      perfis: perfisParaEscolher(),
     });
   } catch (e) {
     return responder(e);
@@ -127,7 +136,7 @@ export async function POST(req: Request) {
     const corpo = await req.json().catch(() => ({}));
     const email = lerEmail(corpo.email);
     const senha = lerSenha(corpo.senha);
-    const perfil = lerPerfil(corpo.perfil);
+    const perfil = lerPerfil(corpo.perfil, corpo.vendedor);
 
     if (await contaDe(email)) throw new Recusa('Já existe uma conta com esse e-mail. Use a lista para mudar o perfil ou a senha.');
 
@@ -158,7 +167,7 @@ export async function PATCH(req: Request) {
     const email = lerEmail(corpo.email);
 
     if (corpo.perfil !== undefined) {
-      const perfil = lerPerfil(corpo.perfil);
+      const perfil = lerPerfil(corpo.perfil, corpo.vendedor);
       if (email === eu && perfil !== perfilDe(eu)) throw new Recusa('Você não pode mudar o seu próprio perfil por aqui (perderia o acesso a esta tela).');
       definirPerfil(email, perfil);
       await encerrarSessoesDe(email);

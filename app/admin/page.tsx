@@ -35,6 +35,18 @@ function quando(iso: string | null): string {
 
 const rotulo = (p: Perfil) => (p.especialista ? `${p.perfil} · ${p.especialista}` : p.perfil);
 
+/** Opção que cria um perfil individual para o vendedor (precisa do código dele no CISS). */
+const VENDEDOR = 'vendedor';
+const ROTULO_VENDEDOR = 'Vendedor · Assistente de vendas (sem margem)';
+
+/** Rótulo do perfil atual de alguém, inclusive os individuais de vendedor (vendedor-13279). */
+function rotuloAtual(nome: string, perfis: Perfil[]): string {
+  const v = nome.match(/^vendedor-(\d+)$/);
+  if (v) return `Vendedor ${v[1]} · Assistente de vendas`;
+  const p = perfis.find((x) => x.perfil === nome);
+  return p ? rotulo(p) : nome;
+}
+
 export default function Admin() {
   const router = useRouter();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -47,6 +59,7 @@ export default function Admin() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [perfil, setPerfil] = useState('');
+  const [codigo, setCodigo] = useState('');
 
   const carregar = useCallback(async () => {
     const r = await fetch('/api/admin/usuarios');
@@ -94,17 +107,24 @@ export default function Admin() {
     e.preventDefault();
     const ok = await pedir(
       'POST',
-      { email, senha, perfil },
+      { email, senha, perfil, vendedor: perfil === VENDEDOR ? codigo : undefined },
       `Acesso criado para ${email.trim().toLowerCase()}. Passe a senha para a pessoa: ${senha}`,
     );
     if (ok) {
       setEmail('');
       setSenha('');
+      setCodigo('');
     }
   }
 
   function mudarPerfil(u: Usuario, novo: string) {
     if (!novo || novo === u.perfil) return;
+    if (novo === VENDEDOR) {
+      const c = prompt(`Código do vendedor de ${u.email} no CISS:`);
+      if (!c?.trim()) return;
+      pedir('PATCH', { email: u.email, perfil: VENDEDOR, vendedor: c.trim() }, `${u.email} agora é o vendedor ${c.trim()}.`);
+      return;
+    }
     if (!confirm(`Mudar ${u.email} para o perfil "${novo}"? Vale a partir da próxima pergunta dela.`)) return;
     pedir('PATCH', { email: u.email, perfil: novo }, `${u.email} agora está no perfil ${novo}.`);
   }
@@ -145,8 +165,8 @@ export default function Admin() {
               <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
                 <h2 className="font-semibold">Novo acesso</h2>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Cria o login e coloca o e-mail no perfil do Lobot. O que cada perfil vê (lojas, módulos, margem) continua
-                  definido no perfis.yaml.
+                  Cria o login e coloca o e-mail no perfil do Lobot. Gestor vê só a loja dele; logística e vendedor não veem
+                  margem; compras não vê vendedores nem descontos; vendedor vê só as próprias vendas e clientes.
                 </p>
                 <form onSubmit={criar} className="mt-4 grid gap-3 sm:grid-cols-[1.4fr_1fr_1.4fr_auto]">
                   <input
@@ -178,6 +198,7 @@ export default function Admin() {
                         {rotulo(p)}
                       </option>
                     ))}
+                    <option value={VENDEDOR}>{ROTULO_VENDEDOR}</option>
                   </select>
                   <button
                     type="submit"
@@ -186,6 +207,23 @@ export default function Admin() {
                   >
                     Criar
                   </button>
+                  {perfil === VENDEDOR && (
+                    <div className="sm:col-span-4">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]+"
+                        required
+                        placeholder="código do vendedor no CISS (ex.: 13279)"
+                        value={codigo}
+                        onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))}
+                        className={`${campo} w-full sm:w-80`}
+                      />
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        Confira o código: o vendedor vai ver as vendas e os clientes desse código.
+                      </p>
+                    </div>
+                  )}
                 </form>
               </section>
 
@@ -236,12 +274,13 @@ export default function Admin() {
                             className={`${campo} py-1`}
                           >
                             {!u.perfil && <option value="">escolha…</option>}
-                            {u.perfil && !perfis.some((p) => p.perfil === u.perfil) && <option value={u.perfil}>{u.perfil}</option>}
+                            {u.perfil && !perfis.some((p) => p.perfil === u.perfil) && <option value={u.perfil}>{rotuloAtual(u.perfil, perfis)}</option>}
                             {perfis.map((p) => (
                               <option key={p.perfil} value={p.perfil}>
                                 {rotulo(p)}
                               </option>
                             ))}
+                            <option value={VENDEDOR}>{ROTULO_VENDEDOR}…</option>
                           </select>
                         </td>
                         <td className="whitespace-nowrap px-4 py-2 text-zinc-500 dark:text-zinc-400">

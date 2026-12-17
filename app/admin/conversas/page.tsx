@@ -1,9 +1,9 @@
 'use client';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from '../../mensagens';
 import { BotaoTema } from '../../tema';
+import { BotaoVoltar } from '../../voltar';
 
 /** Admin: conversas salvas de uma pessoa, só leitura (/admin/conversas?usuario=email). */
 function ConversasDoUsuario() {
@@ -37,14 +37,14 @@ function ConversasDoUsuario() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="min-w-0 truncate font-semibold">
-          Conversas <span className="text-lobato">·</span> {usuario || '—'}
+        <div className="flex min-w-0 items-center gap-2">
+          <BotaoVoltar href="/admin" para="Usuários" />
+          <div className="min-w-0 truncate font-semibold">
+            Conversas <span className="text-lobato">·</span> {usuario || '—'}
+          </div>
         </div>
         <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400">
           <BotaoTema />
-          <Link href="/admin" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-            Voltar aos usuários
-          </Link>
         </div>
       </header>
 

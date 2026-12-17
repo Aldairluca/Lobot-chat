@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { BotaoTema } from '../tema';
+import { BotaoVoltar } from '../voltar';
 
 interface Usuario {
   email: string;
@@ -143,14 +144,14 @@ export default function Admin() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="font-semibold">
-          Lobot <span className="text-lobato">·</span> Usuários
+        <div className="flex min-w-0 items-center gap-2">
+          <BotaoVoltar href="/" para="o chat" />
+          <div className="font-semibold">
+            Lobot <span className="text-lobato">·</span> Usuários
+          </div>
         </div>
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
           <BotaoTema />
-          <Link href="/" className={botaoLeve}>
-            Voltar ao chat
-          </Link>
         </div>
       </header>
 

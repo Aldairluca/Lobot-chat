@@ -16,6 +16,8 @@ export interface PerfilResumo {
   perfil: string;
   especialista: string | null;
   usuarios: string[];
+  /** Módulos do Lobot liberados (vendas, financeiro, ressuprimento...). */
+  modulos: string[];
 }
 
 /** Perfil que pode abrir a tela de usuários. */
@@ -183,6 +185,10 @@ function listar(doc: Document): PerfilResumo[] {
     perfil: nomeDe(item) ?? '',
     especialista: textoDe(item.get('especialista', true)),
     usuarios: (usuariosDe(item)?.items ?? []).map((u) => textoDe(u) ?? '').filter(Boolean),
+    modulos: (() => {
+      const m = item.get('modulos', true);
+      return isSeq(m) ? m.items.map((x) => textoDe(x) ?? '').filter(Boolean) : [];
+    })(),
   }));
 }
 
@@ -211,6 +217,16 @@ export function perfisParaEscolher(): { perfil: string; especialista: string | n
 export function perfilDe(email: string, perfis = lerPerfis()): string | null {
   const e = email.trim().toLowerCase();
   return perfis.find((p) => p.usuarios.some((u) => u.toLowerCase() === e))?.perfil ?? null;
+}
+
+/** Módulos do perfil do usuário, ou null se ele não está em nenhum perfil (ou o arquivo não pôde ser lido). */
+export function modulosDe(email: string): string[] | null {
+  try {
+    const e = email.trim().toLowerCase();
+    return lerPerfis().find((p) => p.usuarios.some((u) => u.toLowerCase() === e))?.modulos ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function ehAdmin(email: string): boolean {

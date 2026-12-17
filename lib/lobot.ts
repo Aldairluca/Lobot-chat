@@ -10,7 +10,7 @@ import 'server-only';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import path from 'node:path';
-import { sincronizarModelos } from './perfis';
+import { modulosDe, sincronizarModelos } from './perfis';
 
 export interface FerramentaLobot {
   /** Nome que o Claude vê: modulo__ferramenta. */
@@ -110,8 +110,8 @@ function sessao(usuario: string, modulo: string): Promise<Sessao> {
 }
 
 /**
- * Sessões do usuário em todos os módulos configurados. Um módulo que o perfil não libera falha ao abrir e
- * fica de fora; se nenhum abrir, o usuário não está liberado no Lobot.
+ * Sessões do usuário nos módulos configurados (LOBOT_MODULOS) que o perfil dele libera. Se nenhum abrir, o usuário
+ * não está liberado no Lobot.
  */
 export async function sessoesDoUsuario(usuario: string): Promise<Sessao[]> {
   // Uma vez por processo (a cada pm2 restart), antes de abrir qualquer sessão: os perfis de modelo já cadastrados
@@ -125,7 +125,17 @@ export async function sessoesDoUsuario(usuario: string): Promise<Sessao[]> {
       console.error('[lobot-chat] não consegui ajustar os perfis ao modelo:', e instanceof Error ? e.message : String(e));
     }
   }
-  const resultados = await Promise.allSettled(modulosConfigurados().map((m) => sessao(usuario, m)));
+  // Só os módulos que o perfil libera (evita abrir o Lobot só para ele recusar). Sem perfil lido, tenta todos:
+  // o Lobot recusa e a mensagem de erro explica.
+  const doPerfil = modulosDe(usuario);
+  const modulos = modulosConfigurados().filter((m) => !doPerfil || doPerfil.includes(m));
+  if (!modulos.length) {
+    throw new Error(
+      `O perfil de ${usuario} só tem módulos que o chat não abre (${doPerfil?.join(', ') || 'nenhum'}). `
+        + 'Confira LOBOT_MODULOS no .env.local do lobot-chat.',
+    );
+  }
+  const resultados = await Promise.allSettled(modulos.map((m) => sessao(usuario, m)));
   const ok = resultados.filter((r): r is PromiseFulfilledResult<Sessao> => r.status === 'fulfilled').map((r) => r.value);
   if (!ok.length) {
     const motivo = resultados.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;

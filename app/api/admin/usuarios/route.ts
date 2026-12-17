@@ -133,7 +133,7 @@ export async function GET() {
 /** Cria a conta (ou só a senha, se o e-mail já estava num perfil) e coloca o e-mail no perfil. */
 export async function POST(req: Request) {
   try {
-    await admin();
+    const eu = await admin();
     const corpo = await req.json().catch(() => ({}));
     const email = lerEmail(corpo.email);
     const senha = lerSenha(corpo.senha);
@@ -147,7 +147,7 @@ export async function POST(req: Request) {
 
     const perfilAntes = perfilDe(email);
     try {
-      definirPerfil(email, perfil);
+      definirPerfil(email, perfil, eu);
     } catch (e) {
       // Sem perfil a conta não serve para nada: desfaz para não ficar pela metade.
       await sb.auth.admin.deleteUser(data.user.id);
@@ -170,7 +170,7 @@ export async function PATCH(req: Request) {
     if (corpo.perfil !== undefined) {
       const perfil = lerPerfil(corpo.perfil, corpo.vendedor);
       if (email === eu && perfil !== perfilDe(eu)) throw new Recusa('Você não pode mudar o seu próprio perfil por aqui (perderia o acesso a esta tela).');
-      definirPerfil(email, perfil);
+      definirPerfil(email, perfil, eu);
       await encerrarSessoesDe(email);
     }
 
@@ -201,8 +201,8 @@ export async function DELETE(req: Request) {
     const email = lerEmail(corpo.email);
     if (email === eu) throw new Recusa('Você não pode remover o seu próprio acesso.');
 
-    // Primeiro o perfil: se ele recusar (perfil ficaria vazio), a conta continua como estava.
-    if (perfilDe(email)) definirPerfil(email, null);
+    // Primeiro o perfil: se a gravação falhar, a conta continua como estava.
+    if (perfilDe(email)) definirPerfil(email, null, eu);
     const conta = await contaDe(email);
     if (conta) {
       const { error } = await supabaseAdmin().auth.admin.deleteUser(conta.id);

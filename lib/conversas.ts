@@ -1,18 +1,13 @@
 /**
- * Conversas salvas num SQLite no próprio servidor (os números do CISS não saem da rede da Lobato).
- * Arquivo: CONVERSAS_DB do .env.local, ou dados/conversas.sqlite dentro do lobot-chat (fora do git).
+ * Conversas salvas no SQLite do servidor (lib/banco.ts): os números do CISS não saem da rede da Lobato.
  *
  * Cada pessoa vê só as próprias conversas; o admin pode abrir as de qualquer um (tela Usuários).
  * Conversa parada há mais de DIAS_GUARDAR dias é apagada sozinha.
- *
- * Usa o SQLite que já vem no Node (node:sqlite, Node 22.13+): nada para compilar no servidor. É carregado com
- * process.getBuiltinModule para o Next não tentar empacotá-lo.
  */
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { banco } from './banco';
 
 export const DIAS_GUARDAR = 90;
 const LIMPEZA_MS = 60 * 60 * 1000;
@@ -31,39 +26,7 @@ export interface MensagemSalva {
   erro?: boolean;
 }
 
-// Guardado no globalThis para sobreviver ao recarregamento em modo dev.
-const g = globalThis as unknown as { __conversasDb?: DatabaseSync; __conversasLimpeza?: number };
-
-function banco(): DatabaseSync {
-  if (g.__conversasDb) return g.__conversasDb;
-  const arquivo = process.env.CONVERSAS_DB || path.join(process.cwd(), 'dados', 'conversas.sqlite');
-  mkdirSync(path.dirname(arquivo), { recursive: true });
-  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
-  const db = new DatabaseSync(arquivo);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS conversas (
-      id TEXT PRIMARY KEY,
-      usuario TEXT NOT NULL,
-      titulo TEXT NOT NULL,
-      criada_em TEXT NOT NULL,
-      atualizada_em TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS conversas_usuario ON conversas (usuario, atualizada_em DESC);
-    CREATE TABLE IF NOT EXISTS mensagens (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      conversa_id TEXT NOT NULL REFERENCES conversas (id) ON DELETE CASCADE,
-      papel TEXT NOT NULL CHECK (papel IN ('usuario', 'lobot')),
-      texto TEXT NOT NULL,
-      ferramentas TEXT,
-      erro INTEGER NOT NULL DEFAULT 0,
-      criada_em TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS mensagens_conversa ON mensagens (conversa_id, id);
-  `);
-  g.__conversasDb = db;
-  return db;
-}
+const g = globalThis as unknown as { __conversasLimpeza?: number };
 
 /** Apaga conversas paradas há mais de DIAS_GUARDAR dias (no máximo uma vez por hora). */
 function limpar(db: DatabaseSync): void {

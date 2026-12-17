@@ -151,6 +151,9 @@ export default function Admin() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
+          <Link href="/admin/especialistas" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            Especialistas
+          </Link>
           <BotaoTema />
         </div>
       </header>

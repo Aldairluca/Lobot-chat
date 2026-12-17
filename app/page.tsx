@@ -160,6 +160,11 @@ export default function Chat() {
               Usuários
             </Link>
           )}
+          {admin && (
+            <Link href="/admin/especialistas" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              Especialistas
+            </Link>
+          )}
           <BotaoTema />
           <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Sair

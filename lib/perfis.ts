@@ -1,16 +1,19 @@
 /**
  * Leitura e gravação do config/perfis.yaml do Lobot (em LOBOT_DIR), para a tela de usuários.
  *
- * O chat mexe nas listas `usuarios` e cria/apaga os perfis que vêm dos MODELOS abaixo (gestor de cada loja,
- * logística, vendedor individual): o perfil é criado quando entra a primeira pessoa e apagado quando sai a
- * última, porque o Lobot não aceita perfil sem usuário. Os outros perfis (admin e os feitos à mão) só têm a lista
- * de usuários alterada. A gravação mantém comentários e estilo, guarda uma cópia em perfis.yaml.bak e confere as
- * regras do Lobot antes de salvar: um arquivo inválido faria o Lobot não abrir para ninguém.
+ * O perfis.yaml é a fonte da verdade. A tela Usuários coloca e tira pessoas dos perfis (um perfil dos MODELOS
+ * abaixo é criado quando entra a primeira pessoa); a tela Especialistas edita o perfil inteiro (nome do
+ * especialista, instruções, módulos, lojas, travas e ferramentas). Perfil sem ninguém fica com uma vaga reservada
+ * (o Lobot não aceita lista vazia) e não se perde. Toda mudança vai para o histórico (lib/historico.ts).
+ * A gravação mantém comentários e estilo, guarda uma cópia em perfis.yaml.bak e confere as regras do Lobot antes
+ * de salvar: um arquivo inválido faria o Lobot não abrir para ninguém.
  */
 import 'server-only';
 import { copyFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isMap, isScalar, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
+import { LOJAS, MODULOS } from './catalogo';
+import { registrar, resumirMudanca } from './historico';
 
 export interface PerfilResumo {
   perfil: string;
@@ -184,7 +187,7 @@ function listar(doc: Document): PerfilResumo[] {
   return itens(doc).map((item) => ({
     perfil: nomeDe(item) ?? '',
     especialista: textoDe(item.get('especialista', true)),
-    usuarios: (usuariosDe(item)?.items ?? []).map((u) => textoDe(u) ?? '').filter(Boolean),
+    usuarios: (usuariosDe(item)?.items ?? []).map((u) => textoDe(u) ?? '').filter((u) => u && !ehReserva(u)),
     modulos: (() => {
       const m = item.get('modulos', true);
       return isSeq(m) ? m.items.map((x) => textoDe(x) ?? '').filter(Boolean) : [];
@@ -238,13 +241,25 @@ export function ehAdmin(email: string): boolean {
 }
 
 /**
- * Coloca o e-mail no perfil indicado (tirando de qualquer outro), ou tira de todos com perfil = null.
- * Perfil de modelo que ainda não existe é criado; perfil de modelo que fica vazio é apagado. Perfil feito à
- * mão não pode ficar vazio (o Lobot pararia de abrir para todos): aí a mudança é recusada.
+ * Vaga reservada: o Lobot não aceita perfil sem usuário, então quando sai a última pessoa o perfil fica com
+ * "reserva-<perfil>" na lista. Não é e-mail, ninguém entra com ela, e a tela não a mostra. Sai sozinha quando
+ * alguém entra no perfil. Assim o perfil (e o que o admin configurou nele) não se perde.
  */
-export function definirPerfil(email: string, perfil: string | null): void {
+const reservaDe = (perfil: string) => `reserva-${perfil}`;
+export const ehReserva = (usuario: string) => usuario.toLowerCase().startsWith('reserva-');
+
+/** Usuários de verdade da lista (sem a vaga reservada). */
+const pessoas = (seq: YAMLSeq) => seq.items.map((u) => textoDe(u) ?? '').filter((u) => u && !ehReserva(u));
+
+/**
+ * Coloca o e-mail no perfil indicado (tirando de qualquer outro), ou tira de todos com perfil = null.
+ * Perfil de modelo que ainda não existe é criado. Perfil que fica sem ninguém ganha a vaga reservada.
+ * Cada entrada e saída vai para o histórico, com o autor.
+ */
+export function definirPerfil(email: string, perfil: string | null, autor = 'sistema'): void {
   const e = email.trim().toLowerCase();
   const doc = abrir();
+  const eventos: [string, string, string][] = [];
 
   if (perfil !== null && ehPerfilDeTeste(perfil)) throw new Error('Perfis de teste não podem ser usados pela tela.');
   if (perfil !== null && !itens(doc).some((i) => nomeDe(i) === perfil) && !modeloDe(perfil)) {
@@ -255,18 +270,12 @@ export function definirPerfil(email: string, perfil: string | null): void {
   for (const item of itens(doc)) {
     const nome = nomeDe(item);
     const seq = usuariosDe(item);
-    if (!seq || nome === perfil) continue;
+    if (!seq || !nome || nome === perfil) continue;
     const antes = seq.items.length;
     seq.items = seq.items.filter((u) => (textoDe(u) ?? '').toLowerCase() !== e);
-    if (seq.items.length > 0 || antes === 0) continue;
-    if (nome && modeloDe(nome)) {
-      raiz(doc).items.splice(raiz(doc).items.indexOf(item), 1);
-    } else {
-      throw new Error(
-        `O perfil "${nome}" ficaria sem nenhum usuário, e o Lobot não aceita isso. `
-          + 'Coloque outra pessoa nele antes, ou apague o perfil no perfis.yaml.',
-      );
-    }
+    if (seq.items.length === antes) continue;
+    eventos.push([nome, 'usuario', `saiu: ${e}`]);
+    if (seq.items.length === 0) seq.add(doc.createNode(reservaDe(nome)));
   }
 
   // Coloca no perfil escolhido, criando a partir do modelo se ainda não existe.
@@ -275,27 +284,170 @@ export function definirPerfil(email: string, perfil: string | null): void {
     if (!item) {
       item = noDoModelo(doc, modeloDe(perfil)!, [e]);
       item.spaceBefore = true;
-      item.commentBefore = ' Criado pela tela de usuários do Lobot Chat.';
+      item.commentBefore = ' Criado pela tela do Lobot Chat.';
       raiz(doc).items.push(item);
+      eventos.push([perfil, 'criado', 'criado a partir do modelo']);
+      eventos.push([perfil, 'usuario', `entrou: ${e}`]);
     } else {
       const seq = usuariosDe(item);
       if (!seq) throw new Error(`O perfil "${perfil}" não tem a lista usuarios no perfis.yaml.`);
-      if (!seq.items.some((u) => (textoDe(u) ?? '').toLowerCase() === e)) seq.add(doc.createNode(e));
+      if (!seq.items.some((u) => (textoDe(u) ?? '').toLowerCase() === e)) {
+        seq.items = seq.items.filter((u) => !ehReserva(textoDe(u) ?? ''));
+        seq.add(doc.createNode(e));
+        eventos.push([perfil, 'usuario', `entrou: ${e}`]);
+      }
     }
   }
 
-  // Confere as regras do Lobot: ninguém em dois perfis, nenhum perfil sem usuário.
+  conferirUsuarios(doc);
+  gravar(doc);
+  for (const [nome, acao, resumo] of eventos) registrar(autor, nome, acao, resumo);
+}
+
+/** Regras do Lobot sobre usuários: ninguém em dois perfis, nenhum perfil com a lista vazia. */
+function conferirUsuarios(doc: Document): void {
   const vistos = new Set<string>();
-  for (const p of listar(doc)) {
-    if (!p.usuarios.length) throw new Error(`O perfil "${p.perfil}" ficaria sem nenhum usuário.`);
-    for (const u of p.usuarios) {
+  for (const item of itens(doc)) {
+    const seq = usuariosDe(item);
+    if (!seq?.items.length) throw new Error(`O perfil "${nomeDe(item)}" ficaria sem a lista de usuários.`);
+    for (const u of seq.items.map((x) => textoDe(x) ?? '')) {
       const k = u.toLowerCase();
       if (vistos.has(k)) throw new Error(`O usuário ${u} ficaria em mais de um perfil.`);
       vistos.add(k);
     }
   }
+}
 
+// ---------------------------------------------------------------------------------------------------------------
+// Perfil completo (tela Especialistas)
+
+export interface PerfilCompleto {
+  perfil: string;
+  especialista: string;
+  instrucoes: string;
+  /** E-mails (sem a vaga reservada). Só leitura aqui: quem muda é definirPerfil. */
+  usuarios: string[];
+  modulos: string[];
+  lojas: number[];
+  ver_vendedores: boolean;
+  ver_desconto: boolean;
+  ver_margem: boolean;
+  vendedor: number | null;
+  /** null = todas as ferramentas dos módulos (o Lobot aplica as travas). */
+  ferramentas: string[] | null;
+}
+
+export type DadosPerfil = Omit<PerfilCompleto, 'usuarios'>;
+
+function completoDe(item: YAMLMap): PerfilCompleto {
+  const j = (item.toJSON() ?? {}) as Record<string, unknown>;
+  const lista = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  return {
+    perfil: String(j.perfil ?? ''),
+    especialista: String(j.especialista ?? ''),
+    instrucoes: String(j.instrucoes ?? ''),
+    usuarios: lista(j.usuarios).filter((u) => !ehReserva(u)),
+    modulos: lista(j.modulos),
+    lojas: Array.isArray(j.lojas) ? j.lojas.map(Number) : [],
+    ver_vendedores: j.ver_vendedores === true,
+    ver_desconto: j.ver_desconto === true,
+    ver_margem: j.ver_margem !== false,
+    vendedor: typeof j.vendedor === 'number' ? j.vendedor : null,
+    ferramentas: Array.isArray(j.ferramentas) ? j.ferramentas.map(String) : null,
+  };
+}
+
+/** Todos os perfis da tela Especialistas (sem os de teste). */
+export function perfisCompletos(): PerfilCompleto[] {
+  return itens(abrir())
+    .map(completoDe)
+    .filter((p) => p.perfil && !ehPerfilDeTeste(p.perfil));
+}
+
+/** Confere os dados com as mesmas regras do Lobot (src/nucleo/perfis.ts). Devolve o motivo, ou null. */
+export function validarPerfil(d: DadosPerfil): string | null {
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(d.perfil)) return 'Nome do perfil: só letras minúsculas, números e hífen (ex.: gestor-manoa).';
+  if (ehPerfilDeTeste(d.perfil) || d.perfil.startsWith('reserva-')) return 'Esse nome de perfil é reservado.';
+  if (!d.especialista.trim() || d.especialista.length > 80) return 'Dê um nome ao especialista (até 80 caracteres).';
+  if (d.instrucoes.length > 2000) return 'As instruções podem ter até 2.000 caracteres.';
+  if (!d.modulos.length || d.modulos.some((m) => !(MODULOS as readonly string[]).includes(m))) return 'Escolha ao menos um módulo da lista.';
+  if (!d.lojas.length || d.lojas.some((l) => !LOJAS[l])) return 'Escolha ao menos uma loja.';
+  if (d.vendedor !== null && (!Number.isInteger(d.vendedor) || d.vendedor <= 0)) return 'Código do vendedor inválido.';
+  if (d.vendedor !== null && (d.ver_vendedores || d.ver_desconto)) {
+    return 'Perfil de vendedor não pode ver outros vendedores nem descontos (regra do Lobot).';
+  }
+  if (d.ferramentas !== null && (!d.ferramentas.length || d.ferramentas.some((f) => !/^[a-z_]+$/.test(f)))) {
+    return 'Escolha ao menos uma ferramenta, ou marque "todas as ferramentas dos módulos".';
+  }
+  return null;
+}
+
+/** Objeto na ordem do arquivo; campos vazios ficam de fora. */
+function paraYaml(d: DadosPerfil, usuarios: string[]): Record<string, unknown> {
+  return {
+    perfil: d.perfil,
+    especialista: d.especialista.trim(),
+    ...(d.instrucoes.trim() ? { instrucoes: d.instrucoes.trim() } : {}),
+    usuarios,
+    modulos: d.modulos,
+    lojas: [...d.lojas].sort((a, b) => a - b),
+    ver_vendedores: d.ver_vendedores,
+    ver_desconto: d.ver_desconto,
+    ver_margem: d.ver_margem,
+    ...(d.vendedor !== null ? { vendedor: d.vendedor } : {}),
+    ...(d.ferramentas !== null ? { ferramentas: d.ferramentas } : {}),
+  };
+}
+
+const semUsuarios = (p: PerfilCompleto): DadosPerfil => {
+  const { usuarios: _u, ...resto } = p;
+  return resto;
+};
+
+/**
+ * Cria (novo = true) ou altera um perfil, mantendo os usuários. Grava o histórico com o que mudou.
+ * Devolve os e-mails do perfil, para fechar as sessões do Lobot deles.
+ */
+export function salvarPerfil(d: DadosPerfil, autor: string, novo: boolean): string[] {
+  const motivo = validarPerfil(d);
+  if (motivo) throw new Error(motivo);
+  const doc = abrir();
+  const item = itens(doc).find((i) => nomeDe(i) === d.perfil);
+  if (novo && item) throw new Error(`Já existe um perfil "${d.perfil}".`);
+  if (!novo && !item) throw new Error(`O perfil "${d.perfil}" não existe mais no perfis.yaml.`);
+
+  const antes = item ? semUsuarios(completoDe(item)) : null;
+  const usuarios = item ? (usuariosDe(item)?.items ?? []).map((u) => textoDe(u) ?? '').filter(Boolean) : [reservaDe(d.perfil)];
+  const no = doc.createNode(paraYaml(d, usuarios)) as YAMLMap;
+  for (const par of no.items) if (isSeq(par.value)) par.value.flow = true;
+  if (item) {
+    no.spaceBefore = item.spaceBefore;
+    no.commentBefore = item.commentBefore;
+    raiz(doc).items[raiz(doc).items.indexOf(item)] = no;
+  } else {
+    no.spaceBefore = true;
+    no.commentBefore = ' Criado pela tela Especialistas do Lobot Chat.';
+    raiz(doc).items.push(no);
+  }
+  conferirUsuarios(doc);
   gravar(doc);
+  const depois = semUsuarios(completoDe(no));
+  registrar(autor, d.perfil, novo ? 'criado' : 'alterado', resumirMudanca(antes, depois), antes, depois);
+  return usuarios.filter((u) => !ehReserva(u));
+}
+
+/** Apaga um perfil sem ninguém (o admin não pode ser apagado). */
+export function apagarPerfil(nome: string, autor: string): void {
+  if (nome === PERFIL_ADMIN) throw new Error('O perfil admin não pode ser apagado.');
+  const doc = abrir();
+  const item = itens(doc).find((i) => nomeDe(i) === nome);
+  if (!item) throw new Error(`O perfil "${nome}" não existe.`);
+  const seq = usuariosDe(item);
+  if (seq && pessoas(seq).length) throw new Error('Tire as pessoas deste perfil antes de apagá-lo (tela Usuários).');
+  const antes = semUsuarios(completoDe(item));
+  raiz(doc).items.splice(raiz(doc).items.indexOf(item), 1);
+  gravar(doc);
+  registrar(autor, nome, 'apagado', 'apagado', antes, null);
 }
 
 /** Nó YAML de um perfil a partir do modelo, na ordem perfil, especialista, instrucoes, usuarios, resto. */
@@ -315,30 +467,4 @@ function gravar(doc: Document): void {
   // Mesmo estilo do arquivo escrito à mão: [a, b] sem espaços e sem quebrar listas longas.
   writeFileSync(temp, doc.toString({ flowCollectionPadding: false, lineWidth: 0 }), 'utf8');
   renameSync(temp, destino);
-}
-
-/**
- * Deixa os perfis de modelo que já estão no arquivo (gestor-*, logistica, financeiro, compras, vendedor-<código>)
- * iguais ao modelo atual, mantendo os usuários. Assim uma regra mais restrita no modelo vale também para quem já foi
- * cadastrado. Devolve os perfis alterados (vazio = nada mudou e o arquivo não foi gravado).
- */
-export function sincronizarModelos(): string[] {
-  const doc = abrir();
-  const alterados: string[] = [];
-  for (const item of itens(doc)) {
-    const nome = nomeDe(item);
-    const modelo = nome ? modeloDe(nome) : null;
-    if (!nome || !modelo) continue;
-    const usuarios = usuariosDe(item)?.items ?? [];
-    const { usuarios: _u, ...atual } = (item.toJSON() ?? {}) as Record<string, unknown>;
-    if (JSON.stringify(Object.entries(atual).sort()) === JSON.stringify(Object.entries(modelo).sort())) continue;
-    const novo = noDoModelo(doc, modelo, usuarios);
-    novo.spaceBefore = item.spaceBefore;
-    novo.commentBefore = item.commentBefore;
-    const seq = raiz(doc);
-    seq.items[seq.items.indexOf(item)] = novo;
-    alterados.push(nome);
-  }
-  if (alterados.length) gravar(doc);
-  return alterados;
 }

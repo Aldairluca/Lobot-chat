@@ -1,0 +1,56 @@
+/**
+ * SQLite do lobot-chat no próprio servidor: conversas salvas e histórico de mudanças nos especialistas.
+ * Arquivo: CONVERSAS_DB do .env.local, ou dados/conversas.sqlite dentro do lobot-chat (fora do git).
+ *
+ * Usa o SQLite que já vem no Node (node:sqlite, Node 22.13+): nada para compilar no servidor. É carregado com
+ * process.getBuiltinModule para o Next não tentar empacotá-lo.
+ */
+import 'server-only';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+
+// Guardado no globalThis para sobreviver ao recarregamento em modo dev.
+const g = globalThis as unknown as { __lobotChatDb?: DatabaseSync };
+
+export function banco(): DatabaseSync {
+  if (g.__lobotChatDb) return g.__lobotChatDb;
+  const arquivo = process.env.CONVERSAS_DB || path.join(process.cwd(), 'dados', 'conversas.sqlite');
+  mkdirSync(path.dirname(arquivo), { recursive: true });
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
+  const db = new DatabaseSync(arquivo);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS conversas (
+      id TEXT PRIMARY KEY,
+      usuario TEXT NOT NULL,
+      titulo TEXT NOT NULL,
+      criada_em TEXT NOT NULL,
+      atualizada_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS conversas_usuario ON conversas (usuario, atualizada_em DESC);
+    CREATE TABLE IF NOT EXISTS mensagens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversa_id TEXT NOT NULL REFERENCES conversas (id) ON DELETE CASCADE,
+      papel TEXT NOT NULL CHECK (papel IN ('usuario', 'lobot')),
+      texto TEXT NOT NULL,
+      ferramentas TEXT,
+      erro INTEGER NOT NULL DEFAULT 0,
+      criada_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS mensagens_conversa ON mensagens (conversa_id, id);
+    CREATE TABLE IF NOT EXISTS historico_perfis (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quando TEXT NOT NULL,
+      autor TEXT NOT NULL,
+      perfil TEXT NOT NULL,
+      acao TEXT NOT NULL,
+      resumo TEXT NOT NULL,
+      antes TEXT,
+      depois TEXT
+    );
+    CREATE INDEX IF NOT EXISTS historico_perfil ON historico_perfis (perfil, id DESC);
+  `);
+  g.__lobotChatDb = db;
+  return db;
+}

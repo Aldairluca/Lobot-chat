@@ -106,13 +106,28 @@ Perfis que a tela oferece (modelos em `lib/perfis.ts`, copiados dos MODELOS come
 | `vendedor-<código>` | um perfil por vendedor (a tela pede o código do CISS): só as próprias vendas e clientes, sem margem |
 | perfis feitos à mão (ex.: `admin`) | o que estiver no `perfis.yaml` |
 
-O perfil de modelo é **criado** no `perfis.yaml` quando entra a primeira pessoa e **apagado** quando sai a última
-(o Lobot não aceita perfil vazio). A cada `pm2 restart`, os perfis de modelo que já estão no arquivo são **reescritos
-conforme o modelo atual** (mantendo os usuários): uma regra mais restrita vale também para quem já foi cadastrado, e
-ajustes feitos à mão num perfil de modelo se perdem. As sugestões da tela inicial seguem as ferramentas do perfil. Perfis feitos
-à mão só têm a lista `usuarios` alterada e não podem ficar vazios. Ao gravar, a tela guarda a versão anterior em
-`perfis.yaml.bak` e recusa o que o Lobot não aceita (um e-mail em dois perfis, perfil sem usuário). Perfis `teste-*`
-não aparecem. Ninguém pode mudar o próprio perfil nem remover o próprio acesso por ali.
+O perfil de modelo é **criado** no `perfis.yaml` (a partir do modelo) quando entra a primeira pessoa. Depois disso, o
+que vale é o que está no `perfis.yaml`: o modelo não é reaplicado, e as regras se mudam pela tela **Especialistas**.
+Quando sai a última pessoa, o perfil fica com um usuário de reserva `reserva-<perfil>` (o Lobot não aceita perfil
+vazio, e assim as regras não se perdem); esse usuário não aparece nas telas. As sugestões da tela inicial seguem as
+ferramentas do perfil. Ao gravar, a tela guarda a versão anterior em `perfis.yaml.bak` e recusa o que o Lobot não
+aceita (um e-mail em dois perfis, por exemplo). Perfis `teste-*` não aparecem. Ninguém pode mudar o próprio perfil nem
+remover o próprio acesso por ali.
+
+## Especialistas (tela de admin)
+Em **Especialistas** (link no topo, só para o perfil `admin`; os outros nem veem o link, e a API responde 403) dá para:
+
+- criar um especialista novo ou editar um existente: nome, instruções, módulos, lojas, se vê margem / vendedores /
+  descontos, código de vendedor;
+- liberar ferramentas, uma a uma ou "todas dos módulos". Cada ferramenta diz o que mostra, e aparece em vermelho a que
+  o Lobot bloquearia nesse perfil mesmo liberada (ex.: `faturamento_margem` num perfil de vendedor);
+- colocar pessoas no especialista (a conta é criada na tela Usuários);
+- apagar um especialista sem ninguém (o `admin` não pode ser apagado);
+- ver o **histórico**: quem mudou o quê e quando (entradas e saídas de pessoas também). Fica na tabela
+  `historico_perfis` do mesmo SQLite das conversas e não é apagado com elas.
+
+Ao salvar, as pessoas daquele especialista já seguem a regra nova na pergunta seguinte. As instruções orientam o
+especialista, mas o que garante o bloqueio são as ferramentas e as travas (margem, vendedores, descontos, lojas).
 
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de

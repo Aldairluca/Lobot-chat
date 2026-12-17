@@ -1,0 +1,293 @@
+/**
+ * Contrato das ferramentas e a execução comum: perfil, SQL de arquivo, log, limites,
+ * formatação da resposta e tradução de erros. As ferramentas não sabem qual transporte
+ * (stdio ou http) está em uso.
+ */
+import { z } from 'zod';
+import type { ConexaoDb2, ResultadoConsulta } from './conexao-db2.js';
+import type { Dicionario } from './dicionario.js';
+import type { ColunaPlanilha } from './exportar.js';
+import { SqlRecusado } from './guarda-sql.js';
+import type { LogConsultas } from './log.js';
+import { AcessoNegado, exigirFerramenta, type Perfil } from './perfis.js';
+import { lerSql } from './sql-arquivo.js';
+
+export type Coluna = ColunaPlanilha;
+
+export interface TabelaResultado {
+  nome: string;
+  colunas: Coluna[];
+  linhas: Record<string, unknown>[];
+  /** Havia mais linhas que o limite. */
+  cortado?: boolean;
+}
+
+export interface ResultadoFerramenta {
+  titulo: string;
+  notas?: string[];
+  tabelas: TabelaResultado[];
+}
+
+export interface DefinicaoModulo {
+  nome: string;
+  titulo: string;
+  descricao: string;
+  /** Pasta com dicionario.yaml e consultas/*.sql. */
+  pasta: string;
+  ferramentas: Ferramenta[];
+}
+
+export interface ContextoFerramenta {
+  modulo: DefinicaoModulo;
+  perfil: Perfil;
+  dicionario: Dicionario;
+  /** Executa um SELECT (com guarda, restrições, limite, timeout e log). */
+  consultar(sql: string, parametros?: unknown[]): Promise<ResultadoConsulta>;
+  /**
+   * Executa um SELECT de dados INTERMEDIÁRIOS (que a ferramenta agrega antes de responder), com o teto de exportação
+   * em vez do teto de resposta. Mesma guarda, timeout e log. Se passar do teto, dá erro (nunca corta em silêncio).
+   */
+  consultarDados(sql: string, parametros?: unknown[]): Promise<ResultadoConsulta>;
+  /** Lê consultas/<nome>.sql e troca os {{TRECHOS}} (sempre fragmentos fixos do código, nunca texto do usuário). */
+  sql(nome: string, trechos?: Record<string, string>): string;
+  /** Teto de linhas desta execução (maior quando é exportação). */
+  maxLinhas: number;
+  exportacao: boolean;
+}
+
+export interface Ferramenta<S extends z.ZodRawShape = z.ZodRawShape> {
+  nome: string;
+  titulo: string;
+  descricao: string;
+  parametros: S;
+  /** Pode ser repetida pela ferramenta exportar com teto de exportação. */
+  exportavel: boolean;
+  /**
+   * A ferramenta filtra sozinha pelo perfil.vendedor (ou não mostra nada de vendedor nenhum).
+   * Sem isso, perfis de vendedor não podem usá-la.
+   */
+  escopoVendedor?: boolean;
+  /** A ferramenta não mostra custo/lucro/margem, ou esconde quando perfil.ver_margem = false. */
+  respeitaMargem?: boolean;
+  /** A ferramenta não mostra faturamento/valores vendidos, ou eles somem quando perfil.ver_faturamento = false. */
+  respeitaFaturamento?: boolean;
+  /** Só para perfis sem nenhuma restrição (consulta livre). Para os outros, nem é registrada. */
+  acessoTotal?: boolean;
+  executar(args: z.infer<z.ZodObject<S>>, ctx: ContextoFerramenta): Promise<ResultadoFerramenta>;
+}
+
+/** Ajuda a tipar a definição de uma ferramenta a partir do shape dos parâmetros. */
+export function definirFerramenta<S extends z.ZodRawShape>(f: Ferramenta<S>): Ferramenta {
+  return f as unknown as Ferramenta;
+}
+
+export interface Ambiente {
+  modulo: DefinicaoModulo;
+  dicionario: Dicionario;
+  perfil: Perfil;
+  conexao: ConexaoDb2;
+  log: LogConsultas;
+}
+
+export { lerSql, lerSqlNucleo, marcadores } from './sql-arquivo.js';
+
+// ---------------------------------------------------------------------------------------
+// Execução
+// ---------------------------------------------------------------------------------------
+
+export interface Execucao {
+  resultado: ResultadoFerramenta;
+  sqls: string[];
+  tabelas: string[];
+  linhas: number;
+}
+
+export async function executarFerramenta(
+  ferramenta: Ferramenta,
+  argsBrutos: unknown,
+  amb: Ambiente,
+  opcoes: { exportacao?: boolean; nomeNoLog?: string } = {},
+): Promise<Execucao> {
+  const inicio = Date.now();
+  const sqls: string[] = [];
+  const tabelas: string[] = [];
+  const exportacao = !!opcoes.exportacao;
+  const maxLinhas = exportacao ? amb.conexao.limites.maxLinhasExportacao : amb.conexao.limites.maxLinhas;
+  let linhas = 0;
+  const rodar = async (sql: string, parametros: unknown[], teto: number, acima: boolean) => {
+    try {
+      const r = await amb.conexao.consultar(sql, parametros, { maxLinhas: teto, permitirAcimaDoTeto: acima });
+      sqls.push(r.sqlExecutado);
+      tabelas.push(...r.tabelas);
+      return r;
+    } catch (e) {
+      sqls.push(sql.trim());
+      throw e;
+    }
+  };
+  try {
+    exigirFerramenta(amb.perfil, ferramenta);
+    const args = z.object(ferramenta.parametros).parse(argsBrutos ?? {});
+    const ctx: ContextoFerramenta = {
+      modulo: amb.modulo,
+      perfil: amb.perfil,
+      dicionario: amb.dicionario,
+      maxLinhas,
+      exportacao,
+      sql: (nome, trechos) => lerSql(amb.modulo.pasta, nome, trechos),
+      consultar: (sql, parametros = []) => rodar(sql, parametros, maxLinhas, exportacao),
+      consultarDados: async (sql, parametros = []) => {
+        const teto = amb.conexao.limites.maxLinhasExportacao;
+        const r = await rodar(sql, parametros, teto, true);
+        if (r.cortado) {
+          throw new Error(`Os dados intermediários passaram de ${teto} linhas (LOBOT_MAX_LINHAS_EXPORTACAO). Filtre mais (loja, produtos).`);
+        }
+        return r;
+      },
+    };
+    const bruto = await ferramenta.executar(args, ctx);
+    const semMargem = amb.perfil.ver_margem ? bruto : esconderCustoMargem(bruto);
+    const resultado = amb.perfil.ver_faturamento ? semMargem : esconderValores(semMargem);
+    linhas = resultado.tabelas.reduce((s, t) => s + t.linhas.length, 0);
+    amb.log.registrar({
+      usuario: amb.perfil.usuario, modulo: amb.modulo.nome, ferramenta: opcoes.nomeNoLog ?? ferramenta.nome,
+      parametros: args, sqlExecutado: sqls, tabelas, linhasRetornadas: linhas, duracaoMs: Date.now() - inicio,
+    });
+    return { resultado, sqls, tabelas, linhas };
+  } catch (e) {
+    amb.log.registrar({
+      usuario: amb.perfil.usuario, modulo: amb.modulo.nome, ferramenta: opcoes.nomeNoLog ?? ferramenta.nome,
+      parametros: argsBrutos, sqlExecutado: sqls, tabelas, linhasRetornadas: linhas, duracaoMs: Date.now() - inicio,
+      erro: e instanceof Error ? e.message : String(e),
+    });
+    throw e;
+  }
+}
+
+/** Colunas cujo nome ou título fala de custo, lucro ou margem. */
+const COLUNA_CUSTO_MARGEM = /custo|lucr|margem/i;
+
+/**
+ * Rede de segurança para perfis com ver_margem = false: remove de todas as tabelas as colunas de custo, lucro e
+ * margem (pelo nome ou pelo título), e os valores correspondentes das linhas.
+ */
+export function esconderCustoMargem(r: ResultadoFerramenta): ResultadoFerramenta {
+  return {
+    ...r,
+    tabelas: r.tabelas.map((t) => {
+      const fora = new Set(t.colunas.filter((c) => COLUNA_CUSTO_MARGEM.test(c.chave) || COLUNA_CUSTO_MARGEM.test(c.titulo)).map((c) => c.chave));
+      if (!fora.size) return t;
+      return {
+        ...t,
+        colunas: t.colunas.filter((c) => !fora.has(c.chave)),
+        linhas: t.linhas.map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !fora.has(k)))),
+      };
+    }),
+  };
+}
+
+/** Colunas de valor em R$ de venda/transferência e de faturamento (pelo nome ou pelo título). Preço de tabela fica. */
+const COLUNA_VALOR = /valor|fatur|receita|ticket|venda_(bruta|liquida)/i;
+
+/**
+ * Rede de segurança para perfis com ver_faturamento = false: remove as colunas de valor/faturamento de todas as
+ * tabelas (e os valores das linhas) e as notas que explicam esses valores.
+ */
+export function esconderValores(r: ResultadoFerramenta): ResultadoFerramenta {
+  return {
+    ...r,
+    notas: r.notas?.filter((n) => !/\bvalor\b/i.test(n)),
+    tabelas: r.tabelas.map((t) => {
+      const fora = new Set(t.colunas.filter((c) => COLUNA_VALOR.test(c.chave) || COLUNA_VALOR.test(c.titulo)).map((c) => c.chave));
+      if (!fora.size) return t;
+      return {
+        ...t,
+        colunas: t.colunas.filter((c) => !fora.has(c.chave)),
+        linhas: t.linhas.map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !fora.has(k)))),
+      };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------------------
+// Formatação e erros
+// ---------------------------------------------------------------------------------------
+
+const fmtDecimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtInteiro = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+
+function formatarValor(v: unknown, tipo: Coluna['tipo']): string {
+  if (v === null || v === undefined || v === '') return '';
+  switch (tipo) {
+    case 'moeda':
+    case 'decimal': {
+      const n = Number(v);
+      return Number.isFinite(n) ? fmtDecimal.format(n) : String(v);
+    }
+    case 'percentual': {
+      const n = Number(v);
+      return Number.isFinite(n) ? `${fmtDecimal.format(n)}%` : String(v);
+    }
+    case 'inteiro': {
+      const n = Number(v);
+      return Number.isFinite(n) ? fmtInteiro.format(n) : String(v);
+    }
+    case 'data':
+      return String(v).slice(0, 10).split('-').reverse().join('/');
+    default:
+      return String(v).trim().replace(/\|/g, '/').replace(/\s+/g, ' ');
+  }
+}
+
+export function formatarResultado(r: ResultadoFerramenta, maxLinhas: number): string {
+  const partes = [`## ${r.titulo}`];
+  if (r.notas?.length) partes.push(r.notas.map((n) => `- ${n}`).join('\n'));
+  for (const t of r.tabelas) {
+    const cab = `### ${t.nome} (${t.linhas.length} linha${t.linhas.length === 1 ? '' : 's'})`;
+    if (!t.linhas.length) {
+      partes.push(`${cab}\nNenhum resultado.`);
+      continue;
+    }
+    const linhas = [
+      `| ${t.colunas.map((c) => c.titulo).join(' | ')} |`,
+      `|${t.colunas.map((c) => (c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? '---:' : '---')).join('|')}|`,
+      ...t.linhas.map((l) => `| ${t.colunas.map((c) => formatarValor(l[c.chave], c.tipo)).join(' | ')} |`),
+    ];
+    partes.push(`${cab}\n${linhas.join('\n')}`);
+    if (t.cortado) {
+      partes.push(`⚠️ Há mais linhas além das ${t.linhas.length} mostradas. Aumente o parâmetro limite (até ${maxLinhas}) `
+        + 'ou use a ferramenta exportar com os mesmos parâmetros para o resultado completo em .xlsx.');
+    }
+  }
+  return partes.join('\n\n');
+}
+
+/** Mensagem de erro em português, sem expor detalhes internos desnecessários. */
+export function mensagemDeErro(e: unknown, dicionario?: Dicionario): string {
+  if (e instanceof z.ZodError) {
+    return 'Parâmetros inválidos: ' + e.issues.map((i) => `${i.path.join('.') || 'parâmetros'}: ${i.message}`).join('; ');
+  }
+  if (e instanceof SqlRecusado || e instanceof AcessoNegado) return e.message;
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/SQL0952N|SQL0952|interrupt|cancel/i.test(msg)) {
+    return 'A consulta passou do tempo limite e foi cancelada para não pesar no CISS. Reduza o período ou filtre mais.';
+  }
+  if (/SQL30081N|SQL1336N|SQL30082N|communication|Connection/i.test(msg)) {
+    return `Sem conexão com o CISS (DB2). Confira a rede ou a VPN da empresa. Detalhe: ${msg.split('\n')[0]}`;
+  }
+  if (/SQL0206N/.test(msg) && dicionario) {
+    const coluna = /SQL0206N\s+"([^"]+)"/.exec(msg)?.[1];
+    const restritas = dicionario.tabelas
+      .filter((t) => t.colunas_permitidas?.length)
+      .map((t) => t.colunas_bloqueadas?.length
+        ? `${t.nomeCompleto} (bloqueadas: ${t.colunas_bloqueadas.join(', ')})`
+        : t.colunas_permitidas!.length <= 12
+          ? `${t.nomeCompleto} (só ${t.colunas_permitidas!.join(', ')})`
+          : `${t.nomeCompleto} (só as colunas do dicionário)`)
+      .join('; ');
+    return `A coluna ${coluna ?? ''} não existe ou está bloqueada por conter dado pessoal. `
+      + (restritas ? `Tabelas com colunas restritas: ${restritas}. ` : '')
+      + 'Use descrever_tabela para ver as colunas liberadas.';
+  }
+  return msg.split('\n')[0];
+}

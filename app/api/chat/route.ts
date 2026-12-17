@@ -22,6 +22,17 @@ function hojeManaus(): string {
   return new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Manaus', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+/** Vai no fim do prompt (depois das instruções dos módulos) para pesar mais: respostas curtas. */
+const FORMATO = [
+  '',
+  '=== Formato da resposta (vale para toda resposta; as restrições do perfil continuam valendo) ===',
+  '- Seja CURTO: no máximo 3 frases curtas, mais uma tabela só se ela for necessária. Quem lê está no balcão ou no celular.',
+  '- Não repita no texto os números que já estão na tabela; destaque só o principal.',
+  '- Não acrescente listas de observações, explicações de como o número é calculado, fontes ou ressalvas, a menos que',
+  '  mudem a conclusão (ex.: dado incompleto). Se tiver algo a mais útil, ofereça em uma linha ("Quer ver por produto?").',
+  '- Pergunta simples (um número, sim/não) = resposta de uma linha, sem tabela.',
+].join('\n');
+
 function promptBase(email: string): string {
   return [
     'Você é o Lobot, o assistente de dados da Lobato Casa e Construção, dentro do site interno da empresa.',
@@ -29,11 +40,11 @@ function promptBase(email: string): string {
     'que leem o ERP CISS (somente leitura).',
     '',
     'Regras:',
-    '- Responda em português do Brasil, direto e curto. Comece pela resposta (o número ou a conclusão).',
+    '- Responda em português do Brasil. Comece pela resposta (o número ou a conclusão).',
     '- Nunca invente números: todo número vem de uma ferramenta. Se nenhuma ferramenta responde, diga isso.',
     '- Prefira as ferramentas fixas; use consulta_livre só quando nenhuma responder (e só se o perfil permitir).',
     '- Se a pergunta não tiver período e ele for necessário, pergunte antes de consultar.',
-    '- Mostre listas e comparações em tabela Markdown, com no máximo 15 linhas; diga quantas existem no total.',
+    '- Mostre listas e comparações em tabela Markdown, com no máximo 10 linhas e só as colunas que respondem à pergunta; diga quantas existem no total.',
     '- Não mostre dados pessoais de clientes além do nome e do bairro.',
     '- O site não gera planilhas ainda; se pedirem Excel, diga que por enquanto isso é feito pelo Lobot no Claude desktop.',
     `- Hoje é ${hojeManaus()} (horário de Manaus). Usuário: ${email}.`,
@@ -94,7 +105,7 @@ async function responder(email: string, mensagens: Mensagem[]): Promise<Mensagem
         input_schema: f.esquema as Anthropic.Tool['input_schema'],
       })),
     );
-    const system = [promptBase(email), ...sessoes.map((s) => `\n=== Módulo ${s.modulo} ===\n${s.instrucoes}`)].join('\n');
+    const system = [promptBase(email), ...sessoes.map((s) => `\n=== Módulo ${s.modulo} ===\n${s.instrucoes}`), FORMATO].join('\n');
 
     const anthropic = new Anthropic();
     const modelo = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';

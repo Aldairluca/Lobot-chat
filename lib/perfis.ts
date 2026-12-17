@@ -52,6 +52,7 @@ function gestor(perfil: string, loja: number, especialista: string): Modelo {
     ver_vendedores: false,
     ver_desconto: false,
     ver_margem: false,
+    ver_faturamento: false,
     ferramentas: [
       'estoque_preco',
       'situacao_item',
@@ -83,6 +84,7 @@ export const MODELOS: Record<string, Modelo> = {
     ver_vendedores: false,
     ver_desconto: false,
     ver_margem: false,
+    ver_faturamento: false,
     ferramentas: [
       'entregas_periodo',
       'itens_entrega',
@@ -332,6 +334,7 @@ export interface PerfilCompleto {
   ver_vendedores: boolean;
   ver_desconto: boolean;
   ver_margem: boolean;
+  ver_faturamento: boolean;
   vendedor: number | null;
   /** null = todas as ferramentas dos módulos (o Lobot aplica as travas). */
   ferramentas: string[] | null;
@@ -352,6 +355,7 @@ function completoDe(item: YAMLMap): PerfilCompleto {
     ver_vendedores: j.ver_vendedores === true,
     ver_desconto: j.ver_desconto === true,
     ver_margem: j.ver_margem !== false,
+    ver_faturamento: j.ver_faturamento !== false,
     vendedor: typeof j.vendedor === 'number' ? j.vendedor : null,
     ferramentas: Array.isArray(j.ferramentas) ? j.ferramentas.map(String) : null,
   };
@@ -394,6 +398,7 @@ function paraYaml(d: DadosPerfil, usuarios: string[]): Record<string, unknown> {
     ver_vendedores: d.ver_vendedores,
     ver_desconto: d.ver_desconto,
     ver_margem: d.ver_margem,
+    ...(d.ver_faturamento ? {} : { ver_faturamento: false }),
     ...(d.vendedor !== null ? { vendedor: d.vendedor } : {}),
     ...(d.ferramentas !== null ? { ferramentas: d.ferramentas } : {}),
   };

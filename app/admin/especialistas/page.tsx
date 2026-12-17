@@ -16,6 +16,7 @@ interface Perfil {
   ver_vendedores: boolean;
   ver_desconto: boolean;
   ver_margem: boolean;
+  ver_faturamento: boolean;
   vendedor: number | null;
   ferramentas: string[] | null;
 }
@@ -45,6 +46,7 @@ const VAZIO: Perfil = {
   ver_vendedores: false,
   ver_desconto: false,
   ver_margem: false,
+  ver_faturamento: false,
   vendedor: null,
   ferramentas: [],
 };
@@ -333,6 +335,10 @@ export default function Especialistas() {
                         <label className="flex items-center gap-2 text-sm">
                           <input type="checkbox" checked={form.ver_margem} onChange={() => mudar('ver_margem', !form.ver_margem)} />
                           custo, lucro e margem
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" checked={form.ver_faturamento} onChange={() => mudar('ver_faturamento', !form.ver_faturamento)} />
+                          faturamento e valores vendidos (R$)
                         </label>
                         <label className="flex items-center gap-2 text-sm">
                           <input type="checkbox" checked={form.ver_vendedores} disabled={form.vendedor !== null} onChange={() => mudar('ver_vendedores', !form.ver_vendedores)} />

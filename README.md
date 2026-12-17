@@ -117,8 +117,10 @@ remover o próprio acesso por ali.
 ## Especialistas (tela de admin)
 Em **Especialistas** (link no topo, só para o perfil `admin`; os outros nem veem o link, e a API responde 403) dá para:
 
-- criar um especialista novo ou editar um existente: nome, instruções, módulos, lojas, se vê margem / vendedores /
-  descontos, código de vendedor;
+- criar um especialista novo ou editar um existente: nome, instruções, módulos, lojas, se vê margem / faturamento /
+  vendedores / descontos, código de vendedor. Sem **faturamento** (`ver_faturamento: false`, trava do Lobot), as
+  respostas saem sem valores vendidos em R$ nem % de participação nas vendas (só quantidades, pedidos, estoque e
+  prazos) e ferramentas como `faturamento_margem` ficam bloqueadas. Use para gerente de loja e logística;
 - liberar ferramentas, uma a uma ou "todas dos módulos". Cada ferramenta diz o que mostra, e aparece em vermelho a que
   o Lobot bloquearia nesse perfil mesmo liberada (ex.: `faturamento_margem` num perfil de vendedor);
 - colocar pessoas no especialista (a conta é criada na tela Usuários);

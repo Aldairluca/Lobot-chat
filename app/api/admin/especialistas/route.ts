@@ -46,6 +46,7 @@ function lerDados(c: Record<string, unknown>): DadosPerfil {
     ver_vendedores: c.ver_vendedores === true,
     ver_desconto: c.ver_desconto === true,
     ver_margem: c.ver_margem === true,
+    ver_faturamento: c.ver_faturamento === true,
     vendedor: c.vendedor === null || c.vendedor === undefined || c.vendedor === '' ? null : Number(c.vendedor),
     ferramentas: c.ferramentas === null ? null : lista(c.ferramentas),
   };

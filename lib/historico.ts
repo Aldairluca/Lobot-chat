@@ -22,6 +22,7 @@ const ROTULOS: Record<string, string> = {
   ver_vendedores: 'vê vendedores',
   ver_desconto: 'vê desconto',
   ver_margem: 'vê margem',
+  ver_faturamento: 'vê faturamento',
   vendedor: 'código do vendedor',
   ferramentas: 'ferramentas',
 };

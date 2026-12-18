@@ -134,13 +134,15 @@ async function responder(email: string, mensagens: Mensagem[]): Promise<Mensagem
       const resultados: Anthropic.ToolResultBlockParam[] = [];
       for (const bloco of resp.content) {
         if (bloco.type !== 'tool_use') continue;
-        usadas.push(bloco.name.split('__').pop() ?? bloco.name);
         let r: { texto: string; erro: boolean };
         try {
           r = await chamarFerramenta(sessoes, bloco.name, (bloco.input ?? {}) as Record<string, unknown>);
         } catch (e) {
           r = { texto: `Falha ao executar: ${e instanceof Error ? e.message : String(e)}`, erro: true };
         }
+        // Só conta como consultada a ferramenta que trouxe dados (acesso negado ou erro não conta): é o que
+        // aparece em "Consultado:" e o que decide se a resposta pode entrar num relatório.
+        if (!r.erro) usadas.push(bloco.name.split('__').pop() ?? bloco.name);
         resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: r.texto.slice(0, MAX_RESULTADO), is_error: r.erro });
       }
       historico.push({ role: 'user', content: resultados });

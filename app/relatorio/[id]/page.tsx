@@ -19,7 +19,9 @@ function pares(mensagens: Mensagem[]): Par[] {
   for (let i = 0; i < mensagens.length; i++) {
     const m = mensagens[i];
     const r = mensagens[i + 1];
-    if (m.papel !== 'usuario' || r?.papel !== 'lobot' || r.erro) continue;
+    // Só respostas com dados do CISS: recusa ("não tenho acesso"), pergunta de volta ("qual período?") e erro
+    // não consultaram nenhuma ferramenta e ficam de fora.
+    if (m.papel !== 'usuario' || r?.papel !== 'lobot' || r.erro || !r.ferramentas?.length) continue;
     lista.push({ pergunta: m.texto, resposta: r.texto, ferramentas: r.ferramentas ?? [] });
   }
   return lista;
@@ -41,6 +43,7 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
   const [lista, setLista] = useState<Par[]>([]);
   const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
   const [titulo, setTitulo] = useState('');
+  const [deFora, setDeFora] = useState(0);
   const [comentario, setComentario] = useState('');
   const [tirarOfertas, setTirarOfertas] = useState(true);
   const [dono, setDono] = useState('');
@@ -58,6 +61,7 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
       } else {
         const ps = pares(d.mensagens ?? []);
         setLista(ps);
+        setDeFora((d.mensagens ?? []).filter((m: Mensagem) => m.papel === 'usuario').length - ps.length);
         setMarcadas(new Set(ps.map((_, i) => i)));
         setTitulo(d.titulo ?? 'Relatório');
         setDono(d.usuario ?? '');
@@ -161,7 +165,13 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">Esta conversa ainda não tem respostas.</p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">Esta conversa ainda não tem respostas com dados do CISS.</p>
+              )}
+              {deFora > 0 && (
+                <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                  {deFora} pergunta(s) ficaram de fora porque a resposta não trouxe dados do CISS (sem acesso, pedido de
+                  período, erro).
+                </p>
               )}
             </div>
           </aside>

@@ -5,34 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Mensagem } from '../../mensagens';
+import { itemOriginal, pares, type ItemRelatorio, type Par } from '@/lib/relatorio';
 import { BotaoVoltar } from '../../voltar';
-
-/** Uma pergunta da conversa com a resposta que veio logo depois. */
-interface Par {
-  pergunta: string;
-  resposta: string;
-  ferramentas: string[];
-}
-
-function pares(mensagens: Mensagem[]): Par[] {
-  const lista: Par[] = [];
-  for (let i = 0; i < mensagens.length; i++) {
-    const m = mensagens[i];
-    const r = mensagens[i + 1];
-    // Só respostas com dados do CISS: recusa ("não tenho acesso"), pergunta de volta ("qual período?") e erro
-    // não consultaram nenhuma ferramenta e ficam de fora.
-    if (m.papel !== 'usuario' || r?.papel !== 'lobot' || r.erro || !r.ferramentas?.length) continue;
-    lista.push({ pergunta: m.texto, resposta: r.texto, ferramentas: r.ferramentas ?? [] });
-  }
-  return lista;
-}
-
-/** Tira do fim da resposta os parágrafos que só oferecem mais coisa ("Quer ver por produto?"). */
-function semOfertas(texto: string): string {
-  const partes = texto.trim().split(/\n\s*\n/);
-  while (partes.length > 1 && /\?\s*$/.test(partes[partes.length - 1]) && !partes[partes.length - 1].includes('|')) partes.pop();
-  return partes.join('\n\n');
-}
 
 function agora(): string {
   return new Date().toLocaleString('pt-BR', { timeZone: 'America/Manaus', dateStyle: 'short', timeStyle: 'short' });
@@ -45,7 +19,9 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
   const [titulo, setTitulo] = useState('');
   const [deFora, setDeFora] = useState(0);
   const [comentario, setComentario] = useState('');
-  const [tirarOfertas, setTirarOfertas] = useState(true);
+  /** Itens já preparados (título de seção e só o que foi mostrado); null enquanto prepara. */
+  const [preparados, setPreparados] = useState<ItemRelatorio[] | null>(null);
+  const [usarOriginais, setUsarOriginais] = useState(false);
   const [dono, setDono] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
@@ -68,10 +44,26 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
       }
       setCarregando(false);
       setGeradoEm(agora());
+      if (!r.ok) return;
+      // Títulos de seção e respostas só com o que foi mostrado (a IA reescreve; o servidor confere os números).
+      const p = await fetch('/api/relatorio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: params.id }),
+      }).catch(() => null);
+      const dp = p?.ok ? await p.json().catch(() => null) : null;
+      setPreparados(Array.isArray(dp?.itens) ? dp.itens : pares(d.mensagens ?? []).map(itemOriginal));
     })();
   }, [params.id, router]);
 
-  const escolhidas = useMemo(() => lista.filter((_, i) => marcadas.has(i)), [lista, marcadas]);
+  const escolhidas = useMemo(
+    () =>
+      lista
+        .map((p, i) => ({ p, i }))
+        .filter(({ i }) => marcadas.has(i))
+        .map(({ p, i }) => (usarOriginais || !preparados?.[i] ? itemOriginal(p) : preparados[i])),
+    [lista, marcadas, preparados, usarOriginais],
+  );
 
   function alternar(i: number) {
     setMarcadas((s) => {
@@ -103,7 +95,7 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
         </div>
         <button
           onClick={imprimir}
-          disabled={!escolhidas.length}
+          disabled={!escolhidas.length || (!preparados && !usarOriginais)}
           className="rounded-lg bg-lobato px-4 py-2 font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
         >
           Imprimir / salvar PDF
@@ -134,8 +126,8 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
                 className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950"
               />
               <label className="mt-3 flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={tirarOfertas} onChange={() => setTirarOfertas(!tirarOfertas)} />
-                tirar as perguntas do fim (&quot;Quer ver…?&quot;)
+                <input type="checkbox" checked={usarOriginais} onChange={() => setUsarOriginais(!usarOriginais)} />
+                usar as respostas como estão na conversa
               </label>
             </div>
 
@@ -191,18 +183,21 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
 
             {comentario.trim() && <p className="mt-4 whitespace-pre-wrap text-base">{comentario.trim()}</p>}
 
+            {!preparados && !usarOriginais && escolhidas.length > 0 && (
+              <p className="no-print mt-6 animate-pulse text-sm text-zinc-500">Preparando o relatório (títulos e textos)…</p>
+            )}
             {escolhidas.length ? (
               escolhidas.map((p, i) => (
                 <section key={i} className="secao mt-6">
                   <h2 className="mb-1 text-lg font-semibold text-lobato-escuro">
-                    {i + 1}. {p.pergunta}
+                    {i + 1}. {p.titulo}
                   </h2>
                   <div className="resposta text-base">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       components={{ table: ({ children }) => <div className="tabela"><table>{children}</table></div> }}
                     >
-                      {tirarOfertas ? semOfertas(p.resposta) : p.resposta}
+                      {p.texto}
                     </ReactMarkdown>
                   </div>
                 </section>

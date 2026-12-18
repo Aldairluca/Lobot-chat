@@ -147,6 +147,7 @@ function modeloVendedor(codigo: number): Modelo {
     ver_vendedores: false,
     ver_desconto: false,
     ver_margem: false,
+    ver_faturamento: false,
     ferramentas: ['faturamento_margem', 'clientes_parados', 'estoque_preco'],
   };
 }

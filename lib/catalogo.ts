@@ -44,10 +44,10 @@ const APOIO: FerramentaCatalogo[] = [
 ];
 
 export const CATALOGO: FerramentaCatalogo[] = [
-  { nome: 'faturamento_margem', modulo: 'vendas', titulo: 'Faturamento e margem', mostra: 'venda bruta e líquida, devoluções, lucro e margem por loja/período', respeitaMargem: true, escopoVendedor: true },
+  { nome: 'faturamento_margem', modulo: 'vendas', titulo: 'Faturamento e margem', mostra: 'venda bruta e líquida, devoluções, lucro, margem e quantidade de vendas (sem faturamento: só a quantidade de vendas/peças)', respeitaMargem: true, respeitaFaturamento: true, escopoVendedor: true },
   { nome: 'performance_vendedores', modulo: 'vendas', titulo: 'Ranking de vendedores', mostra: 'venda, lucro e margem de cada vendedor' },
   { nome: 'desconto_vendedores', modulo: 'vendas', titulo: 'Desconto por vendedor', mostra: 'preço de tabela e desconto dado por cada vendedor' },
-  { nome: 'clientes_parados', modulo: 'vendas', titulo: 'Clientes que pararam de comprar', mostra: 'nome e bairro de clientes e quanto compravam', respeitaMargem: true, escopoVendedor: true },
+  { nome: 'clientes_parados', modulo: 'vendas', titulo: 'Clientes que pararam de comprar', mostra: 'nome e bairro de clientes e quanto compravam (sem faturamento: sem os valores)', respeitaMargem: true, respeitaFaturamento: true, escopoVendedor: true },
   { nome: 'comparar_itens', modulo: 'vendas', titulo: 'Comparar itens entre períodos', mostra: 'venda líquida, lucro e margem por produto e o total da loja' },
   { nome: 'diagnostico_queda', modulo: 'vendas', titulo: 'Diagnóstico de queda', mostra: 'venda, margem, preço praticado e estoque de produtos em queda' },
   { nome: 'itens_que_pararam', modulo: 'vendas', titulo: 'Itens que pararam de vender', mostra: 'venda por item, estoque parado e, se pedido, custo e margem' },

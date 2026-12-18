@@ -186,19 +186,29 @@ export function esconderCustoMargem(r: ResultadoFerramenta): ResultadoFerramenta
   };
 }
 
-/** Colunas de valor em R$ de venda/transferência e de faturamento (pelo nome ou pelo título). Preço de tabela fica. */
-const COLUNA_VALOR = /valor|fatur|receita|ticket|venda_(bruta|liquida)/i;
+/** Colunas de valor em R$ de venda/transferência e de faturamento (pelo nome ou pelo título). */
+const COLUNA_VALOR = /valor|fatur|receita|ticket|venda_(bruta|liquida)|devolu/i;
+/** Única coluna em R$ que fica para perfil sem faturamento: preço de tabela (e promoção) do produto. */
+const COLUNA_PRECO = /pre[çc]o|promo/i;
+/** Notas que falam de valores em R$, faturamento ou margem. */
+const NOTA_VALOR = /R\$|\bvalor|bruta|l[ií]quida|lucr|margem|ticket|fatur/i;
+
+function ehColunaDeValor(c: Coluna): boolean {
+  if (COLUNA_VALOR.test(c.chave) || COLUNA_VALOR.test(c.titulo)) return true;
+  return c.tipo === 'moeda' && !COLUNA_PRECO.test(c.chave) && !COLUNA_PRECO.test(c.titulo);
+}
 
 /**
- * Rede de segurança para perfis com ver_faturamento = false: remove as colunas de valor/faturamento de todas as
- * tabelas (e os valores das linhas) e as notas que explicam esses valores.
+ * Rede de segurança para perfis com ver_faturamento = false: remove de todas as tabelas as colunas de valor/faturamento
+ * e qualquer coluna em R$ que não seja preço de tabela (e os valores das linhas), e as notas que falam desses valores.
+ * Ficam as quantidades (vendas, peças, pedidos, entregas, estoque).
  */
 export function esconderValores(r: ResultadoFerramenta): ResultadoFerramenta {
   return {
     ...r,
-    notas: r.notas?.filter((n) => !/\bvalor\b/i.test(n)),
+    notas: r.notas?.filter((n) => !NOTA_VALOR.test(n)),
     tabelas: r.tabelas.map((t) => {
-      const fora = new Set(t.colunas.filter((c) => COLUNA_VALOR.test(c.chave) || COLUNA_VALOR.test(c.titulo)).map((c) => c.chave));
+      const fora = new Set(t.colunas.filter(ehColunaDeValor).map((c) => c.chave));
       if (!fora.size) return t;
       return {
         ...t,

@@ -27,7 +27,7 @@ function textoEspecialista(amb: Ambiente): string[] {
   if (!p.ver_margem) linhas.push('Este perfil não vê custo, lucro nem margem. Se pedir, explique que não tem acesso.');
   if (!p.ver_faturamento) {
     linhas.push('Este perfil não vê faturamento, valores vendidos em R$ nem participação nas vendas da loja: responda só com '
-      + 'quantidades, pedidos, entregas, estoque e prazos. Se pedir valores de venda, explique que não tem acesso.');
+      + 'quantidades (número de vendas, peças, pedidos, entregas, estoque) e prazos. Se pedir valores de venda, explique que não tem acesso.');
   }
   return linhas;
 }

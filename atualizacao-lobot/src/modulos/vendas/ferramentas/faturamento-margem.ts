@@ -47,6 +47,9 @@ export const faturamentoMargem = definirFerramenta({
       FILTRO: filtro.sql,
       NOME: dim.nome ?? 'CAST(NULL AS VARCHAR(1))',
       EMPRESAS: marcadores(ids.length),
+      // Sem faturamento o ranking não pode seguir o valor vendido: vai pela quantidade (peças, ou número de vendas).
+      ORDEM: ctx.perfil.ver_faturamento ? 'A.VENDA_BRUTA - A.DEVOLUCOES DESC'
+        : a.agrupar_por === 'produto' ? 'A.QTD_LIQUIDA DESC, A.VENDAS DESC' : 'A.VENDAS DESC',
     });
     // +1 = linha de total
     const r = await consultarAte(ctx, sql, [a.data_inicio, a.data_fim, ...ids, ...filtro.parametros], a.limite + 1);

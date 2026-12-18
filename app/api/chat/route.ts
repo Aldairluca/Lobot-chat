@@ -46,6 +46,9 @@ function promptBase(email: string): string {
     '- Se a pergunta não tiver período e ele for necessário, pergunte antes de consultar.',
     '- Mostre listas e comparações em tabela Markdown, com no máximo 10 linhas e só as colunas que respondem à pergunta; diga quantas existem no total.',
     '- Não mostre dados pessoais de clientes além do nome e do bairro.',
+    '- As suas respostas anteriores nesta conversa foram montadas com resultados reais das ferramentas; esses resultados',
+    '  não são reenviados a você, só o texto. Confie nelas: nunca diga que um dado anterior foi inventado ou que não veio',
+    '  de consulta. Se precisar de um detalhe que não está no texto, consulte a ferramenta de novo.',
     '- O site não gera planilhas ainda; se pedirem Excel, diga que por enquanto isso é feito pelo Lobot no Claude desktop.',
     `- Hoje é ${hojeManaus()} (horário de Manaus). Usuário: ${email}.`,
   ].join('\n');

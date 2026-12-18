@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from '../../mensagens';
@@ -64,7 +65,17 @@ function ConversasDoUsuario() {
           <main className="flex-1 overflow-y-auto">
             <div className="mx-auto max-w-4xl px-4 py-6">
               {atual ? (
-                <ListaMensagens mensagens={mensagens} />
+                <>
+                  <div className="flex justify-end">
+                    <Link
+                      href={`/relatorio/${atual}?voltar=${encodeURIComponent(`/admin/conversas?usuario=${encodeURIComponent(usuario)}`)}`}
+                      className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:border-lobato dark:border-zinc-700 dark:text-zinc-300"
+                    >
+                      Montar relatório
+                    </Link>
+                  </div>
+                  <ListaMensagens mensagens={mensagens} />
+                </>
               ) : (
                 <p className="mt-16 text-center text-sm text-zinc-500 dark:text-zinc-400">
                   Escolha uma conversa à esquerda. Aqui é só leitura.

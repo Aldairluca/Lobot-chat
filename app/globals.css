@@ -28,3 +28,21 @@ html.dark { color-scheme: dark; }
 .dark .resposta .tabela { border-color: #3f3f46; }
 .dark .resposta th { background: #27272a; }
 .dark .resposta th, .dark .resposta td { border-bottom-color: #27272a; }
+
+/* Relatório: a folha é sempre clara (também no tema escuro) e é o que sai na impressão */
+.relatorio .resposta code { background: #f4f4f5; }
+.relatorio .resposta .tabela { border-color: #e4e4e7; }
+.relatorio .resposta th { background: #fafafa; }
+.relatorio .resposta th, .relatorio .resposta td { border-bottom-color: #f0f0f0; }
+
+@media print {
+  @page { margin: 14mm; }
+  html, body { height: auto; background: #fff !important; color: #18181b !important; }
+  .no-print { display: none !important; }
+  .relatorio { border: none !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
+  .relatorio .tabela { overflow: visible; }
+  .relatorio td, .relatorio th { white-space: normal; }
+  .relatorio .secao { break-inside: avoid-page; }
+  .relatorio h2 { break-after: avoid-page; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

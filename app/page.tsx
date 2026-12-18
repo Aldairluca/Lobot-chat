@@ -223,6 +223,16 @@ export default function Chat() {
             </div>
           )}
 
+          {conversaId && !pensando && mensagens.some((m) => m.papel === 'lobot' && !m.erro) && (
+            <div className="flex justify-end">
+              <Link
+                href={`/relatorio/${conversaId}`}
+                className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:border-lobato dark:border-zinc-700 dark:text-zinc-300"
+              >
+                Montar relatório
+              </Link>
+            </div>
+          )}
           <ListaMensagens mensagens={mensagens} />
 
           {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}

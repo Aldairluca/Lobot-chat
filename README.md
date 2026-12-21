@@ -166,7 +166,7 @@ consulta; se um dia vier de cópia, o Lobot preenche `dadosDe` e a linha mostra 
 depois de 24h).
 
 Nomes das origens e dos filtros ficam em `lib/fontes.ts`. As fontes ficam na coluna `fonte` da tabela `mensagens`
-(voltam ao reabrir a conversa) e entram no rodapé "Fontes e filtros utilizados" do Montar relatório. A IA recebe o
+(voltam ao reabrir a conversa); o Montar relatório não leva as fontes. A IA recebe o
 "Recorte consultado" na frente de cada resultado, para citar o período e as lojas certos.
 
 ## Tour guiado

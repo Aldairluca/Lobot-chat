@@ -155,6 +155,20 @@ admin liga/desliga os chips por especialista (`lobot_proximas_config`, padrão l
 últimos 30 dias e roda um teste de ponta a ponta (perguntas em sequência respondidas como o especialista, com aviso
 de bloco vazado e de chip fora do acesso).
 
+## Linha de fonte
+Embaixo de cada resposta com dados aparece "Fonte: CISS – Vendas · 01/12/2026 a 21/12/2026 · Todas as lojas ·
+consultado às 14:03". Ela é montada pelo Lobot a partir da consulta que de fato rodou (período com datas absolutas,
+lojas já com a restrição do perfil, filtros que a IA escolheu, nº de registros e horário) e chega ao chat no `_meta`
+do resultado da ferramenta, fora do texto. Resposta sem consulta não tem linha. Consultas com recortes diferentes
+viram "CISS · 2 consultas · ver detalhes". Clicando, abrem os detalhes de cada consulta; o SQL e os parâmetros
+aparecem só para o admin (o servidor tira para os outros). A leitura é direta no DB2 do CISS, então o horário é o da
+consulta; se um dia vier de cópia, o Lobot preenche `dadosDe` e a linha mostra "dados de DD/MM às HH:MM" (em alerta
+depois de 24h).
+
+Nomes das origens e dos filtros ficam em `lib/fontes.ts`. As fontes ficam na coluna `fonte` da tabela `mensagens`
+(voltam ao reabrir a conversa) e entram no rodapé "Fontes e filtros utilizados" do Montar relatório. A IA recebe o
+"Recorte consultado" na frente de cada resultado, para citar o período e as lojas certos.
+
 ## Tour guiado
 No primeiro acesso aparecem 4 balões (campo de pergunta, Montar relatório, histórico e uma dica final), meio
 segundo depois de a tela inicial carregar. Dá para pular a qualquer momento, e clicar num card ou começar a digitar

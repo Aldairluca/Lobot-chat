@@ -5,6 +5,7 @@
 import { NextResponse } from 'next/server';
 import { responder, type Mensagem } from '@/lib/chat';
 import { LOJAS } from '@/lib/catalogo';
+import type { Fonte } from '@/lib/fontes';
 import { nomeDoGrupo } from '@/lib/grupos';
 import { ehAdmin, perfisCompletos, usuarioParaTestar } from '@/lib/perfis';
 import { PRIMEIRO_CHIP } from '@/lib/proximas';
@@ -98,13 +99,14 @@ export async function POST(req: Request) {
       proximas: string[];
       vazou: boolean;
       suspeitas: string[];
+      fontes: Fonte[];
     }[] = [];
     let comDados = 0;
     for (const p of perguntas) {
       const anterior = resultados[resultados.length - 1];
       const pergunta = p.trim() === PRIMEIRO_CHIP ? anterior?.proximas[0] : p.trim();
       if (!pergunta) {
-        resultados.push({ pergunta: `${PRIMEIRO_CHIP} (a resposta anterior não teve chips)`, texto: '', erro: true, ferramentas: [], proximas: [], vazou: false, suspeitas: [] });
+        resultados.push({ pergunta: `${PRIMEIRO_CHIP} (a resposta anterior não teve chips)`, texto: '', erro: true, ferramentas: [], proximas: [], vazou: false, suspeitas: [], fontes: [] });
         continue;
       }
       conversa.push({ papel: 'usuario', texto: pergunta });
@@ -120,6 +122,7 @@ export async function POST(req: Request) {
         proximas,
         vazou: /<\/?proximas>/i.test(r.texto),
         suspeitas: proximas.filter((x) => regras.some((re) => re.test(x))),
+        fontes: r.fontes ?? [],
       });
     }
     return NextResponse.json({ perfil: alvo.perfil, resultados });

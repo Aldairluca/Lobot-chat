@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apagarConversa, donoDa, lerConversa } from '@/lib/conversas';
+import { semSql } from '@/lib/fontes';
 import { ehAdmin } from '@/lib/perfis';
 import { supabaseServidor } from '@/lib/supabase-server';
 
@@ -20,8 +21,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const email = await eu();
   if (!email) return NextResponse.json({ erro: 'Sessão expirada. Entre de novo.' }, { status: 401 });
   const c = lerConversa(params.id);
-  if (!c || (c.usuario !== email && !ehAdmin(email))) return naoAchei();
-  return NextResponse.json(c);
+  const admin = ehAdmin(email);
+  if (!c || (c.usuario !== email && !admin)) return naoAchei();
+  // SQL e parâmetros brutos das consultas só para o admin.
+  return NextResponse.json(admin ? c : { ...c, mensagens: c.mensagens.map((m) => (m.fontes ? { ...m, fontes: semSql(m.fontes) } : m)) });
 }
 
 /** Apaga uma conversa. Só o dono apaga (o admin só lê). */

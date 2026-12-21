@@ -155,7 +155,7 @@ export default function Chat() {
         setConversaId(d.conversaId);
         carregarConversas();
       }
-      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas }]);
+      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas, fontes: d.fontes }]);
     } catch {
       setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
     } finally {

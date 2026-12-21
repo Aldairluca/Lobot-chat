@@ -5,6 +5,7 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MensagemSalva } from './conversas';
+import { recorteParaModelo, SEM_FONTE, type Fonte } from './fontes';
 import { chamarFerramenta, sessoesDoUsuario } from './lobot';
 import { instrucaoProximas, MIN_RESPOSTAS_RELATORIO, separarProximas } from './proximas';
 
@@ -55,6 +56,8 @@ function promptBase(email: string): string {
     '- Se mesmo assim descobrir que um número que você deu antes estava errado, comece dizendo isso claramente',
     '  ("Corrijo o número anterior: …") e explique o motivo em uma frase.',
     '- Se a pergunta não tiver período e ele for necessário, pergunte antes de consultar.',
+    '- Quando citar números, deixe claro o período e o recorte (lojas, filtros). Nunca diga "todas as lojas" se houve',
+    '  filtro, nem um período diferente do consultado: cada resultado de ferramenta começa com o "Recorte consultado".',
     '- Mostre listas e comparações em tabela Markdown, com no máximo 10 linhas e só as colunas que respondem à pergunta; diga quantas existem no total.',
     '- Não mostre dados pessoais de clientes além do nome e do bairro.',
     '- As suas respostas anteriores nesta conversa foram montadas com resultados reais das ferramentas; esses resultados',
@@ -114,7 +117,9 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
       content: m.texto,
     }));
     const usadas: string[] = [];
+    const fontes: Fonte[] = [];
     let pediuFinal = false;
+    const comFontes = () => (fontes.length ? { fontes } : {});
 
     for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
       const resp = await anthropic.messages.create({ model: modelo, max_tokens: 4096, system, tools: ferramentas, messages: historico });
@@ -146,14 +151,14 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
           }
           continue;
         }
-        return { papel: 'lobot', texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas };
+        return { papel: 'lobot', texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas, ...comFontes() };
       }
 
       historico.push({ role: 'assistant', content: resp.content });
       const resultados: Anthropic.ToolResultBlockParam[] = [];
       for (const bloco of resp.content) {
         if (bloco.type !== 'tool_use') continue;
-        let r: { texto: string; erro: boolean };
+        let r: { texto: string; erro: boolean; fonte?: Fonte };
         try {
           r = await chamarFerramenta(sessoes, bloco.name, (bloco.input ?? {}) as Record<string, unknown>);
         } catch (e) {
@@ -161,12 +166,17 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
         }
         // Só conta como consultada a ferramenta que trouxe dados (acesso negado ou erro não conta): é o que
         // aparece em "Consultado:" e o que decide se a resposta pode entrar num relatório.
-        if (!r.erro) usadas.push(bloco.name.split('__').pop() ?? bloco.name);
-        resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: r.texto.slice(0, MAX_RESULTADO), is_error: r.erro });
+        const nome = bloco.name.split('__').pop() ?? bloco.name;
+        if (!r.erro) usadas.push(nome);
+        // Fonte só de consulta que trouxe dados do negócio; o recorte vai na frente do resultado para a IA citar certo.
+        const fonte = !r.erro && r.fonte && !SEM_FONTE.has(nome) ? r.fonte : null;
+        if (fonte) fontes.push(fonte);
+        const conteudo = fonte ? `${recorteParaModelo(fonte)}\n\n${r.texto}` : r.texto;
+        resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: conteudo.slice(0, MAX_RESULTADO), is_error: r.erro });
       }
       historico.push({ role: 'user', content: resultados });
     }
-    return { papel: 'lobot', texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas };
+    return { papel: 'lobot', texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas, ...comFontes() };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error('[lobot-chat]', msg);

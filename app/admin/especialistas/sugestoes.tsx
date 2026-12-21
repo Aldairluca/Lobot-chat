@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { emojiDo, ICONES } from '@/lib/grupos';
 import { PRIMEIRO_CHIP } from '@/lib/proximas';
+import type { Fonte } from '@/lib/fontes';
+import { LinhaDeFonte } from '../../fonte';
 
 interface Sugestao {
   id: string;
@@ -44,6 +46,8 @@ interface ResultadoTeste {
   proximas: string[];
   vazou: boolean;
   suspeitas: string[];
+  /** Consultas da resposta (linha de fonte; com SQL, porque o teste é do admin). */
+  fontes?: Fonte[];
 }
 
 /** Roteiro sugerido para o teste das próximas perguntas (o admin pode editar). */
@@ -357,6 +361,7 @@ export function PainelSugestoes() {
                     </p>
                     <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-300">{r.texto.slice(0, 600)}{r.texto.length > 600 ? '…' : ''}</p>
                     <p className={`mt-2 ${dica}`}>Consultado: {r.ferramentas.join(', ') || 'nada'}</p>
+                    {r.fontes?.length ? <LinhaDeFonte fontes={r.fontes} /> : <p className={`mt-1 ${dica}`}>Sem linha de fonte (não consultou dados).</p>}
                     <p className="mt-1">
                       Chips: {r.proximas.length ? r.proximas.map((p) => <span key={p} className="mr-1 inline-block rounded-full border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-600">{p}</span>) : <span className={dica}>nenhum</span>}
                     </p>

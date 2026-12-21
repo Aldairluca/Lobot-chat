@@ -87,6 +87,7 @@ export function banco(): DatabaseSync {
   // Colunas novas em tabelas que já existiam (o CREATE TABLE IF NOT EXISTS não as acrescenta).
   const colunas = (db.prepare('PRAGMA table_info(mensagens)').all() as unknown as { name: string }[]).map((c) => c.name);
   if (!colunas.includes('proximas')) db.exec('ALTER TABLE mensagens ADD COLUMN proximas TEXT');
+  if (!colunas.includes('fonte')) db.exec('ALTER TABLE mensagens ADD COLUMN fonte TEXT');
   g.__lobotChatDb = db;
   return db;
 }

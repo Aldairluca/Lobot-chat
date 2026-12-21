@@ -10,6 +10,7 @@ import 'server-only';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import path from 'node:path';
+import { lerFonte, type Fonte } from './fontes';
 import { modulosDe } from './perfis';
 
 export interface FerramentaLobot {
@@ -162,12 +163,12 @@ export function especialistaDe(lista: Sessao[]): string | null {
   return null;
 }
 
-/** Executa uma ferramenta do Lobot e devolve o texto da resposta. */
+/** Executa uma ferramenta do Lobot e devolve o texto da resposta e a fonte (o recorte que de fato foi consultado). */
 export async function chamarFerramenta(
   lista: Sessao[],
   nome: string,
   argumentos: Record<string, unknown>,
-): Promise<{ texto: string; erro: boolean }> {
+): Promise<{ texto: string; erro: boolean; fonte?: Fonte }> {
   const s = lista.find((x) => x.ferramentas.some((f) => f.nome === nome));
   const f = s?.ferramentas.find((x) => x.nome === nome);
   if (!s || !f) return { texto: `Ferramenta ${nome} não existe ou não está liberada para este usuário.`, erro: true };
@@ -178,5 +179,6 @@ export async function chamarFerramenta(
     .map((c: { type?: string; text?: string }) => (c.type === 'text' ? c.text ?? '' : ''))
     .filter(Boolean)
     .join('\n');
-  return { texto: texto || '(sem resposta)', erro: Boolean(r.isError) };
+  const fonte = r.isError ? null : lerFonte((r._meta as Record<string, unknown> | undefined)?.['lobot/fonte']);
+  return { texto: texto || '(sem resposta)', erro: Boolean(r.isError), ...(fonte ? { fonte } : {}) };
 }

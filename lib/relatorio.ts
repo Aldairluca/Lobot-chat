@@ -2,11 +2,13 @@
  * Regras do "Montar relatório", usadas na tela e na API: que perguntas entram e a conferência do texto que a IA
  * reescreve (nenhum número novo, tabelas intactas).
  */
+import type { Fonte } from './fontes';
 
 export interface MensagemRelatorio {
   papel: 'usuario' | 'lobot';
   texto: string;
   ferramentas?: string[];
+  fontes?: Fonte[];
   erro?: boolean;
 }
 
@@ -14,6 +16,8 @@ export interface MensagemRelatorio {
 export interface Par {
   pergunta: string;
   resposta: string;
+  /** Consultas ao CISS da resposta (rodapé "Fontes e filtros utilizados"). */
+  fontes?: Fonte[];
 }
 
 /** Um item pronto do relatório. */
@@ -32,7 +36,7 @@ export function pares(mensagens: MensagemRelatorio[]): Par[] {
     const m = mensagens[i];
     const r = mensagens[i + 1];
     if (m.papel !== 'usuario' || r?.papel !== 'lobot' || r.erro || !r.ferramentas?.length) continue;
-    lista.push({ pergunta: m.texto, resposta: r.texto });
+    lista.push({ pergunta: m.texto, resposta: r.texto, ...(r.fontes?.length ? { fontes: r.fontes } : {}) });
   }
   return lista;
 }

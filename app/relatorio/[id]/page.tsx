@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Mensagem } from '../../mensagens';
+import { textoCompleto } from '@/lib/fontes';
 import { itemOriginal, pares, type ItemRelatorio, type Par } from '@/lib/relatorio';
 import { BotaoVoltar } from '../../voltar';
 
@@ -63,6 +64,16 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
         .filter(({ i }) => marcadas.has(i))
         .map(({ p, i }) => (usarOriginais || !preparados?.[i] ? itemOriginal(p) : preparados[i])),
     [lista, marcadas, preparados, usarOriginais],
+  );
+
+  /** Fontes das respostas que entraram, com o número da seção. */
+  const fontesEscolhidas = useMemo(
+    () =>
+      lista
+        .filter((_, i) => marcadas.has(i))
+        .map((p, n) => ({ secao: n + 1, linhas: [...new Set((p.fontes ?? []).map(textoCompleto))] }))
+        .filter((x) => x.linhas.length),
+    [lista, marcadas],
   );
 
   function alternar(i: number) {
@@ -204,6 +215,21 @@ export default function Relatorio({ params, searchParams }: { params: { id: stri
               ))
             ) : (
               <p className="no-print mt-6 text-sm text-zinc-500">Marque à esquerda as perguntas que entram no relatório.</p>
+            )}
+
+            {fontesEscolhidas.length > 0 && (
+              <section className="secao mt-8 border-t border-zinc-200 pt-3 text-xs text-zinc-600">
+                <h2 className="mb-1 text-sm font-semibold text-zinc-700">Fontes e filtros utilizados</h2>
+                <ul className="space-y-0.5">
+                  {fontesEscolhidas.flatMap((x) =>
+                    x.linhas.map((l, j) => (
+                      <li key={`${x.secao}-${j}`}>
+                        <span className="font-medium">{x.secao}.</span> {l}
+                      </li>
+                    )),
+                  )}
+                </ul>
+              </section>
             )}
 
             <p className="mt-8 border-t border-zinc-200 pt-3 text-xs text-zinc-400">

@@ -1,6 +1,8 @@
 'use client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { Fonte } from '@/lib/fontes';
+import { LinhaDeFonte } from './fonte';
 
 export interface Mensagem {
   papel: 'usuario' | 'lobot';
@@ -9,6 +11,8 @@ export interface Mensagem {
   erro?: boolean;
   /** Sugestões de próxima pergunta (chips) desta resposta. */
   proximas?: string[];
+  /** Consultas ao CISS desta resposta (linha de fonte). */
+  fontes?: Fonte[];
 }
 
 export interface Conversa {
@@ -41,7 +45,10 @@ export function ListaMensagens({ mensagens, onProxima }: { mensagens: Mensagem[]
                 {m.texto}
               </ReactMarkdown>
             </div>
-            {!!m.ferramentas?.length && (
+            {!m.erro && !!m.fontes?.length ? (
+              <LinhaDeFonte fontes={m.fontes} />
+            ) : !!m.ferramentas?.length && (
+              // Respostas salvas antes da linha de fonte: só o nome das ferramentas.
               <div className="mt-1 px-2 text-xs text-zinc-400 dark:text-zinc-500">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
             )}
             {onProxima && i === mensagens.length - 1 && !m.erro && !!m.proximas?.length && (

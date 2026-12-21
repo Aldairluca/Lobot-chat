@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { MAX_MENSAGENS, MAX_TEXTO, responder, type Mensagem } from '@/lib/chat';
 import { donoDa, lerConversa, salvarTroca } from '@/lib/conversas';
+import { semSql } from '@/lib/fontes';
 import { nomeDoGrupo } from '@/lib/grupos';
 import { ehAdmin, usuarioParaTestar } from '@/lib/perfis';
 import { proximasLigadas } from '@/lib/proximas-servidor';
@@ -75,6 +76,13 @@ export async function POST(req: Request) {
 
   return resposta.erro
     ? NextResponse.json({ erro: resposta.texto, conversaId }, { status: 500 })
-    : NextResponse.json({ texto: resposta.texto, ferramentas: resposta.ferramentas, proximas: resposta.proximas ?? [], conversaId });
+    : NextResponse.json({
+        texto: resposta.texto,
+        ferramentas: resposta.ferramentas,
+        proximas: resposta.proximas ?? [],
+        // SQL e parâmetros brutos só para o admin.
+        fontes: (ehAdmin(user.email) ? resposta.fontes : semSql(resposta.fontes)) ?? [],
+        conversaId,
+      });
 }
 

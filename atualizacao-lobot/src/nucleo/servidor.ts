@@ -74,8 +74,12 @@ export function criarServidor(amb: Ambiente, exportador: Exportador): McpServer 
       { title: f.titulo, description: f.descricao, inputSchema: f.parametros, annotations: { ...ANOTACOES, title: f.titulo } },
       async (args: unknown) => {
         try {
-          const { resultado } = await executarFerramenta(f, args, amb);
-          return { content: [{ type: 'text' as const, text: formatarResultado(resultado, amb.conexao.limites.maxLinhas) }] };
+          const { resultado, fonte } = await executarFerramenta(f, args, amb);
+          // A fonte vai fora do texto (_meta): o chat mostra a linha de fonte; a IA continua vendo só o texto.
+          return {
+            content: [{ type: 'text' as const, text: formatarResultado(resultado, amb.conexao.limites.maxLinhas) }],
+            _meta: { 'lobot/fonte': fonte },
+          };
         } catch (e) {
           return { isError: true, content: [{ type: 'text' as const, text: mensagemDeErro(e, amb.dicionario) }] };
         }

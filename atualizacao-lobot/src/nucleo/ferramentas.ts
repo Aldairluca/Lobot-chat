@@ -100,6 +100,96 @@ export interface Execucao {
   sqls: string[];
   tabelas: string[];
   linhas: number;
+  fonte: FonteConsulta;
+}
+
+/**
+ * De onde veio o resultado e com qual recorte, montado da consulta que de fato rodou (nunca do texto da IA). O chat
+ * mostra isso embaixo da resposta ("Fonte: CISS · período · lojas · consultado às…"). sqls só aparece para o admin.
+ */
+export interface FonteConsulta {
+  ferramenta: string;
+  modulo: string;
+  titulo: string;
+  /** Períodos usados, com datas absolutas AAAA-MM-DD; rotulo vazio = período único. */
+  periodos: { rotulo: string; inicio: string; fim: string }[];
+  /** Lojas efetivas (já com a restrição do perfil). */
+  lojas: { id: number; nome: string }[];
+  /** As lojas são todas as empresas do CISS. */
+  todasAsLojas: boolean;
+  /** Filtros que a IA passou de fato (os valores padrão ficam de fora). */
+  filtros: { chave: string; valor: unknown }[];
+  registros: number;
+  cortado: boolean;
+  /** Horário da consulta (ISO). A leitura é direta no DB2, sem cópia: é o horário dos dados. */
+  consultadoEm: string;
+  /** Horário da última carga, se um dia a leitura vier de réplica/cópia; null = tempo real. */
+  dadosDe: string | null;
+  sqls: { sql: string; parametros: unknown[] }[];
+}
+
+/** Parâmetros que escolhem a loja do recorte. */
+const CHAVES_LOJA = new Set(['empresas', 'empresa', 'loja', 'lojas']);
+/** Parâmetros de loja com papel (destino/origem): viram filtro com o nome da loja. */
+const CHAVES_LOJA_PAPEL = new Set(['loja_destino', 'origens', 'origem', 'loja_origem']);
+/** Parâmetros de apresentação (não mudam o recorte dos dados). */
+const CHAVES_APRESENTACAO = new Set(['limite', 'ordenar_por', 'ordem', 'agrupar_por', 'separar_por_empresa', 'nivel', 'sql', 'parametros', 'objetivo']);
+
+const numeros = (v: unknown): number[] =>
+  (Array.isArray(v) ? v : [v]).filter((x): x is number => typeof x === 'number' && Number.isInteger(x));
+
+export function montarFonte(
+  ferramenta: Ferramenta,
+  titulo: string,
+  argsBrutos: unknown,
+  args: Record<string, unknown>,
+  amb: Ambiente,
+  extra: { registros: number; cortado: boolean; sqls: FonteConsulta['sqls'] },
+): FonteConsulta {
+  const passados = new Set(argsBrutos && typeof argsBrutos === 'object' ? Object.keys(argsBrutos as object) : []);
+  const periodos: FonteConsulta['periodos'] = [];
+  const usadas = new Set<string>();
+  for (const [k, v] of Object.entries(args)) {
+    if (!k.endsWith('inicio') || typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+    const prefixo = k.slice(0, -'inicio'.length);
+    const fim = args[`${prefixo}fim`];
+    if (typeof fim !== 'string') continue;
+    usadas.add(k).add(`${prefixo}fim`);
+    const rotulo = prefixo.replace(/_$/, '').replace(/^data$/, '').replace(/_/g, ' ');
+    periodos.push({ rotulo: rotulo ? rotulo[0].toUpperCase() + rotulo.slice(1) : '', inicio: v, fim });
+  }
+  // Lojas do recorte: as pedidas ou, sem pedido, as do perfil. Destino/origem vão como filtro, com o papel.
+  const pedidas = [...CHAVES_LOJA].flatMap((k) => numeros(args[k]));
+  const ids = [...new Set(pedidas.length ? pedidas : amb.perfil.lojas)].sort((a, b) => a - b);
+  // O MCP já preenche os valores padrão antes de chegar aqui: filtro igual ao padrão não é escolha da IA.
+  const padrao = (k: string): unknown => {
+    const esquema = (ferramenta.parametros as Record<string, z.ZodTypeAny>)[k];
+    const r = esquema?.safeParse(undefined);
+    return r?.success ? r.data : undefined;
+  };
+  const todas = amb.dicionario.todasAsEmpresas();
+  const filtros: FonteConsulta['filtros'] = [];
+  for (const [k, v] of Object.entries(args)) {
+    if (!passados.has(k) || usadas.has(k) || CHAVES_LOJA.has(k) || CHAVES_APRESENTACAO.has(k) || k.startsWith('mostrar_')) continue;
+    if (v === undefined || v === null || (Array.isArray(v) && !v.length) || v === '') continue;
+    const p = padrao(k);
+    if (p !== undefined && JSON.stringify(p) === JSON.stringify(v)) continue;
+    filtros.push({ chave: k, valor: CHAVES_LOJA_PAPEL.has(k) ? numeros(v).map((id) => amb.dicionario.nomeEmpresa(id)).join(', ') : v });
+  }
+  return {
+    ferramenta: ferramenta.nome,
+    modulo: amb.modulo.nome,
+    titulo,
+    periodos,
+    lojas: ids.map((id) => ({ id, nome: amb.dicionario.nomeEmpresa(id) })),
+    todasAsLojas: todas.length > 0 && todas.every((id) => ids.includes(id)),
+    filtros,
+    registros: extra.registros,
+    cortado: extra.cortado,
+    consultadoEm: new Date().toISOString(),
+    dadosDe: null,
+    sqls: extra.sqls,
+  };
 }
 
 export async function executarFerramenta(
@@ -110,6 +200,7 @@ export async function executarFerramenta(
 ): Promise<Execucao> {
   const inicio = Date.now();
   const sqls: string[] = [];
+  const sqlsComParametros: FonteConsulta['sqls'] = [];
   const tabelas: string[] = [];
   const exportacao = !!opcoes.exportacao;
   const maxLinhas = exportacao ? amb.conexao.limites.maxLinhasExportacao : amb.conexao.limites.maxLinhas;
@@ -118,6 +209,7 @@ export async function executarFerramenta(
     try {
       const r = await amb.conexao.consultar(sql, parametros, { maxLinhas: teto, permitirAcimaDoTeto: acima });
       sqls.push(r.sqlExecutado);
+      sqlsComParametros.push({ sql: r.sqlExecutado, parametros });
       tabelas.push(...r.tabelas);
       return r;
     } catch (e) {
@@ -153,7 +245,12 @@ export async function executarFerramenta(
       usuario: amb.perfil.usuario, modulo: amb.modulo.nome, ferramenta: opcoes.nomeNoLog ?? ferramenta.nome,
       parametros: args, sqlExecutado: sqls, tabelas, linhasRetornadas: linhas, duracaoMs: Date.now() - inicio,
     });
-    return { resultado, sqls, tabelas, linhas };
+    const fonte = montarFonte(ferramenta, resultado.titulo, argsBrutos, args as Record<string, unknown>, amb, {
+      registros: linhas,
+      cortado: resultado.tabelas.some((t) => t.cortado),
+      sqls: sqlsComParametros,
+    });
+    return { resultado, sqls, tabelas, linhas, fonte };
   } catch (e) {
     amb.log.registrar({
       usuario: amb.perfil.usuario, modulo: amb.modulo.nome, ferramenta: opcoes.nomeNoLog ?? ferramenta.nome,

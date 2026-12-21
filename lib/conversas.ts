@@ -8,6 +8,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { banco } from './banco';
+import type { Fonte } from './fontes';
 
 export const DIAS_GUARDAR = 90;
 const LIMPEZA_MS = 60 * 60 * 1000;
@@ -25,6 +26,8 @@ export interface MensagemSalva {
   ferramentas?: string[];
   /** Sugestões de próxima pergunta (chips) desta resposta. */
   proximas?: string[];
+  /** Consultas ao CISS desta resposta (linha de fonte). Coluna fonte, em JSON. */
+  fontes?: Fonte[];
   erro?: boolean;
 }
 
@@ -65,8 +68,8 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
     | undefined;
   if (!c) return null;
   const linhas = db
-    .prepare('SELECT papel, texto, ferramentas, erro, proximas FROM mensagens WHERE conversa_id = ? ORDER BY id')
-    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number; proximas: string | null }[];
+    .prepare('SELECT papel, texto, ferramentas, erro, proximas, fonte FROM mensagens WHERE conversa_id = ? ORDER BY id')
+    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number; proximas: string | null; fonte: string | null }[];
   return {
     titulo: c.titulo,
     usuario: c.usuario,
@@ -76,6 +79,7 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
       ...(l.ferramentas ? { ferramentas: JSON.parse(l.ferramentas) as string[] } : {}),
       ...(l.erro ? { erro: true } : {}),
       ...(l.proximas ? { proximas: JSON.parse(l.proximas) as string[] } : {}),
+      ...(l.fonte ? { fontes: JSON.parse(l.fonte) as Fonte[] } : {}),
     })),
   };
 }
@@ -106,9 +110,9 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       db.prepare('UPDATE conversas SET atualizada_em = ? WHERE id = ?').run(agora, conversa);
     }
     const ins = db.prepare(
-      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em, proximas) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em, proximas, fonte) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    ins.run(conversa, 'usuario', pergunta, null, 0, agora, null);
+    ins.run(conversa, 'usuario', pergunta, null, 0, agora, null, null);
     ins.run(
       conversa,
       'lobot',
@@ -117,6 +121,7 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       resposta.erro ? 1 : 0,
       agora,
       resposta.proximas?.length ? JSON.stringify(resposta.proximas) : null,
+      resposta.fontes?.length ? JSON.stringify(resposta.fontes) : null,
     );
     db.exec('COMMIT');
     return conversa;

@@ -155,6 +155,16 @@ admin liga/desliga os chips por especialista (`lobot_proximas_config`, padrão l
 últimos 30 dias e roda um teste de ponta a ponta (perguntas em sequência respondidas como o especialista, com aviso
 de bloco vazado e de chip fora do acesso).
 
+## Tour guiado
+No primeiro acesso aparecem 4 balões (campo de pergunta, Montar relatório, histórico e uma dica final), meio
+segundo depois de a tela inicial carregar. Dá para pular a qualquer momento, e clicar num card ou começar a digitar
+também fecha o tour. Textos, ordem e seletores ficam em `lib/tour.ts`; o componente é `app/tour.tsx`, sem biblioteca.
+Elemento que não está na tela tem o passo pulado; no celular, o passo do histórico aponta para o ☰.
+
+O que cada pessoa já viu fica na tabela `lobot_tour` do SQLite (`tour_versao_vista`, `tour_visto_em`), por e-mail:
+quem viu não vê de novo, nem em outro computador. Para todo mundo ver de novo, suba `TOUR_VERSAO` em `lib/tour.ts`.
+O "?" no topo do chat mostra o tour outra vez, e o admin tem **Resetar tour** em cada usuário da tela Usuários.
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

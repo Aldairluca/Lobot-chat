@@ -7,6 +7,7 @@ import { CHIP_RELATORIO } from '@/lib/proximas';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
 import { BotaoTema } from './tema';
+import { Tour } from './tour';
 
 interface Sugestao {
   id: string;
@@ -33,6 +34,38 @@ export default function Chat() {
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
   const fim = useRef<HTMLDivElement>(null);
+  /** Tour guiado: aberto agora? O servidor diz se a pessoa ainda não viu a versão atual. */
+  const [tourAberto, setTourAberto] = useState(false);
+  const [tourPendente, setTourPendente] = useState(false);
+  const tourIniciado = useRef(false);
+
+  useEffect(() => {
+    fetch('/api/tour')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setTourPendente(Boolean(d?.mostrar)))
+      .catch(() => {});
+  }, []);
+
+  // Primeiro acesso: começa uma vez, meio segundo depois de a tela inicial carregar (cards de sugestão na tela).
+  useEffect(() => {
+    if (!tourPendente || tourIniciado.current || sugestoes === null || comoGrupo || mensagens.length > 0) return;
+    tourIniciado.current = true;
+    const t = setTimeout(abrirTour, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourPendente, sugestoes, comoGrupo, mensagens.length]);
+
+  function abrirTour() {
+    setListaAberta(false);
+    setTourAberto(true);
+  }
+
+  /** Concluiu, pulou, clicou num card ou começou a digitar: fecha e grava a versão atual como vista. */
+  const fecharTour = useCallback(() => {
+    setTourAberto(false);
+    setTourPendente(false);
+    fetch('/api/tour', { method: 'POST' }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     supabaseNavegador()
@@ -147,6 +180,7 @@ export default function Chat() {
 
   /** Card clicado: conta o clique e envia; se tiver [algo a completar], vai para o campo com o trecho selecionado. */
   function usarSugestao(s: Sugestao) {
+    if (tourAberto) fecharTour();
     fetch(`/api/sugestoes/${encodeURIComponent(s.id)}/clique`, { method: 'POST' }).catch(() => {});
     const ph = placeholderDe(s.pergunta);
     if (!ph) return enviar(s.pergunta);
@@ -181,6 +215,8 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const podeRelatorio = Boolean(conversaId) && !pensando && mensagens.some((m) => m.papel === 'lobot' && !m.erro);
+
   async function sair() {
     await supabaseNavegador().auth.signOut();
     router.replace('/login');
@@ -189,10 +225,11 @@ export default function Chat() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 py-3 text-sm sm:px-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             onClick={() => setListaAberta((v) => !v)}
+            data-tour="menu"
             className="rounded-md px-2 py-1 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
             aria-label="Conversas salvas"
             title="Conversas salvas"
@@ -208,8 +245,29 @@ export default function Chat() {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
-          <span className="hidden sm:inline">{email}</span>
+        <div className="flex shrink-0 items-center gap-1 text-sm text-zinc-500 sm:gap-3 dark:text-zinc-400">
+          <span className="hidden lg:inline">{email}</span>
+          {podeRelatorio ? (
+            <Link
+              href={`/relatorio/${conversaId}`}
+              data-tour="relatorio"
+              className="rounded-lg border border-zinc-200 px-2.5 py-1 text-zinc-600 hover:border-lobato dark:border-zinc-700 dark:text-zinc-300"
+            >
+              <span className="hidden sm:inline">Montar relatório</span>
+              <span className="sm:hidden">Relatório</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              data-tour="relatorio"
+              title="Faça uma pergunta primeiro"
+              className="cursor-not-allowed rounded-lg border border-zinc-200 px-2.5 py-1 text-zinc-400 dark:border-zinc-800 dark:text-zinc-600"
+            >
+              <span className="hidden sm:inline">Montar relatório</span>
+              <span className="sm:hidden">Relatório</span>
+            </button>
+          )}
           {admin && (
             <Link href="/admin" className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               Usuários
@@ -220,6 +278,14 @@ export default function Chat() {
               Especialistas
             </Link>
           )}
+          <button
+            onClick={abrirTour}
+            className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            aria-label="Ver tour novamente"
+            title="Ver tour novamente"
+          >
+            ?
+          </button>
           <BotaoTema />
           <button onClick={sair} className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             Sair
@@ -229,6 +295,7 @@ export default function Chat() {
 
       <div className="relative flex min-h-0 flex-1">
         <aside
+          data-tour="historico"
           className={`${listaAberta ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-10 w-72 flex-col border-r border-zinc-200 bg-white md:static md:flex dark:border-zinc-800 dark:bg-zinc-900`}
         >
           <div className="p-3">
@@ -298,16 +365,6 @@ export default function Chat() {
             </div>
           )}
 
-          {conversaId && !pensando && mensagens.some((m) => m.papel === 'lobot' && !m.erro) && (
-            <div className="flex justify-end">
-              <Link
-                href={`/relatorio/${conversaId}`}
-                className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:border-lobato dark:border-zinc-700 dark:text-zinc-300"
-              >
-                Montar relatório
-              </Link>
-            </div>
-          )}
           <ListaMensagens mensagens={mensagens} onProxima={pensando ? undefined : usarProxima} />
 
           {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}
@@ -325,8 +382,12 @@ export default function Chat() {
         <div className="mx-auto flex max-w-4xl gap-2">
           <textarea
             ref={campo}
+            data-tour="pergunta"
             value={texto}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => {
+              if (tourAberto) fecharTour();
+              setTexto(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -348,6 +409,7 @@ export default function Chat() {
       </form>
       </div>
       </div>
+      <Tour aberto={tourAberto} onFechar={fecharTour} />
     </div>
   );
 }

@@ -78,6 +78,11 @@ export function banco(): DatabaseSync {
       ativo INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS lobot_tour (
+      usuario TEXT PRIMARY KEY,
+      tour_versao_vista INTEGER,
+      tour_visto_em TEXT
+    );
   `);
   // Colunas novas em tabelas que já existiam (o CREATE TABLE IF NOT EXISTS não as acrescenta).
   const colunas = (db.prepare('PRAGMA table_info(mensagens)').all() as unknown as { name: string }[]).map((c) => c.name);

@@ -79,11 +79,11 @@ export default function Admin() {
     carregar();
   }, [carregar]);
 
-  async function pedir(metodo: 'POST' | 'PATCH' | 'DELETE', corpo: object, sucesso: string): Promise<boolean> {
+  async function pedir(metodo: 'POST' | 'PATCH' | 'DELETE', corpo: object, sucesso: string, url = '/api/admin/usuarios'): Promise<boolean> {
     setOcupado(true);
     setAviso(null);
     try {
-      const r = await fetch('/api/admin/usuarios', {
+      const r = await fetch(url, {
         method: metodo,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(corpo),
@@ -134,6 +134,11 @@ export default function Admin() {
     const s = prompt(`Nova senha para ${u.email} (mínimo 8 caracteres):`, gerarSenha());
     if (s === null) return;
     pedir('PATCH', { email: u.email, senha: s }, `Senha de ${u.email} trocada. Passe para a pessoa: ${s}`);
+  }
+
+  function resetarTour(u: Usuario) {
+    if (!confirm(`Resetar o tour de ${u.email}? O tour guiado aparece de novo no próximo acesso.`)) return;
+    pedir('DELETE', { email: u.email }, `Tour de ${u.email} resetado: aparece de novo no próximo acesso.`, '/api/admin/tour');
   }
 
   function remover(u: Usuario) {
@@ -295,6 +300,11 @@ export default function Admin() {
                             <Link href={`/admin/conversas?usuario=${encodeURIComponent(u.email)}`} className={botaoLeve}>
                               Conversas
                             </Link>
+                          )}
+                          {u.temConta && (
+                            <button disabled={ocupado} onClick={() => resetarTour(u)} className={botaoLeve} title="O tour guiado aparece de novo no próximo acesso">
+                              Resetar tour
+                            </button>
                           )}
                           <button disabled={ocupado} onClick={() => novaSenha(u)} className={botaoLeve}>
                             {u.temConta ? 'Nova senha' : 'Criar login'}

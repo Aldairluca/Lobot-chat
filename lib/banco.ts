@@ -1,5 +1,6 @@
 /**
- * SQLite do lobot-chat no próprio servidor: conversas salvas e histórico de mudanças nos especialistas.
+ * SQLite do lobot-chat no próprio servidor: conversas salvas, histórico de mudanças nos especialistas e perguntas
+ * sugeridas da tela inicial (lobot_sugestoes; as tabelas são criadas aqui na primeira abertura, sem migration à parte).
  * Arquivo: CONVERSAS_DB do .env.local, ou dados/conversas.sqlite dentro do lobot-chat (fora do git).
  *
  * Usa o SQLite que já vem no Node (node:sqlite, Node 22.13+): nada para compilar no servidor. É carregado com
@@ -50,6 +51,20 @@ export function banco(): DatabaseSync {
       depois TEXT
     );
     CREATE INDEX IF NOT EXISTS historico_perfil ON historico_perfis (perfil, id DESC);
+    CREATE TABLE IF NOT EXISTS lobot_sugestoes (
+      id TEXT PRIMARY KEY,
+      especialista TEXT NOT NULL,
+      titulo TEXT NOT NULL,
+      pergunta TEXT NOT NULL,
+      icone TEXT,
+      ordem INTEGER NOT NULL DEFAULT 0,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      cliques INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sugestoes_especialista ON lobot_sugestoes (especialista, ordem);
+    CREATE TABLE IF NOT EXISTS lobot_meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
   `);
   g.__lobotChatDb = db;
   return db;

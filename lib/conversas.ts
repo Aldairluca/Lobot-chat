@@ -81,7 +81,8 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
  * Grava a pergunta e a resposta. Sem id (ou com id de outra pessoa) cria uma conversa nova, com a pergunta como
  * título. Devolve o id da conversa.
  */
-export function salvarTroca(usuario: string, id: string | null, pergunta: string, resposta: MensagemSalva): string {
+/** prefixoTitulo: marca no título de uma conversa nova (ex.: "[Teste · Vendedor] " no botão Testar das sugestões). */
+export function salvarTroca(usuario: string, id: string | null, pergunta: string, resposta: MensagemSalva, prefixoTitulo = ''): string {
   const db = banco();
   const u = norm(usuario);
   const agora = new Date().toISOString();
@@ -90,7 +91,7 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
     let conversa = id && donoDa(id) === u ? id : null;
     if (!conversa) {
       conversa = randomUUID();
-      const titulo = pergunta.replace(/\s+/g, ' ').trim();
+      const titulo = prefixoTitulo + pergunta.replace(/\s+/g, ' ').trim();
       db.prepare('INSERT INTO conversas (id, usuario, titulo, criada_em, atualizada_em) VALUES (?, ?, ?, ?, ?)').run(
         conversa,
         u,

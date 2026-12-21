@@ -1,7 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { salvarTroca, type MensagemSalva } from '@/lib/conversas';
+import { nomeDoGrupo } from '@/lib/grupos';
 import { chamarFerramenta, sessoesDoUsuario } from '@/lib/lobot';
+import { ehAdmin, usuarioParaTestar } from '@/lib/perfis';
 import { supabaseServidor } from '@/lib/supabase-server';
 
 export const runtime = 'nodejs';
@@ -69,8 +71,11 @@ export async function POST(req: Request) {
 
   let mensagens: Mensagem[];
   let conversaId: string | null = null;
+  // Botão "Testar" das sugestões (só admin): responde com as travas de um perfil daquele grupo.
+  let comoGrupo: string | null = null;
   try {
     const corpo = await req.json();
+    if (typeof corpo?.comoGrupo === 'string' && corpo.comoGrupo) comoGrupo = corpo.comoGrupo;
     if (typeof corpo?.conversaId === 'string' && corpo.conversaId) conversaId = corpo.conversaId;
     mensagens = (Array.isArray(corpo?.mensagens) ? corpo.mensagens : [])
       .filter((m: Mensagem) => (m?.papel === 'usuario' || m?.papel === 'lobot') && typeof m.texto === 'string' && m.texto.trim())
@@ -89,11 +94,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: 'ANTHROPIC_API_KEY não está definida no .env.local do lobot-chat.' }, { status: 500 });
   }
 
-  const resposta = await responder(user.email, mensagens);
+  let usuarioLobot = user.email;
+  let prefixo = '';
+  if (comoGrupo) {
+    if (!ehAdmin(user.email)) return NextResponse.json({ erro: 'Só o admin pode testar como outro especialista.' }, { status: 403 });
+    const alvo = usuarioParaTestar(comoGrupo);
+    if (!alvo) {
+      return NextResponse.json({ erro: `Não há nenhum perfil do grupo "${nomeDoGrupo(comoGrupo)}" no perfis.yaml para testar.` }, { status: 400 });
+    }
+    usuarioLobot = alvo.usuario;
+    prefixo = `[Teste · ${nomeDoGrupo(comoGrupo)}] `;
+  }
 
-  // Guarda a pergunta e a resposta (inclusive erro). Se o salvamento falhar, a resposta sai mesmo assim.
+  const resposta = await responder(usuarioLobot, mensagens);
+
+  // Guarda a pergunta e a resposta (inclusive erro) sempre no nome de quem perguntou (no teste, o admin).
   try {
-    conversaId = salvarTroca(user.email, conversaId, mensagens[mensagens.length - 1].texto, resposta);
+    conversaId = salvarTroca(user.email, conversaId, mensagens[mensagens.length - 1].texto, resposta, prefixo);
   } catch (e) {
     console.error('[lobot-chat] não salvei a conversa:', e instanceof Error ? e.message : String(e));
   }

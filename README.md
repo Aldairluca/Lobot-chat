@@ -131,6 +131,18 @@ Em **Especialistas** (link no topo, só para o perfil `admin`; os outros nem vee
 Ao salvar, as pessoas daquele especialista já seguem a regra nova na pergunta seguinte. As instruções orientam o
 especialista, mas o que garante o bloqueio são as ferramentas e as travas (margem, vendedores, descontos, lojas).
 
+## Perguntas sugeridas
+Na tela inicial (conversa vazia), cada pessoa vê uma saudação com o primeiro nome (tirado do e-mail) e cards com
+perguntas prontas do **grupo do especialista** dela: `vendedor` (todos os `vendedor-*`), `gestor` (todos os
+`gestor-*`), `logistica`, `compras`, `financeiro`, `fiscal` e `admin` (diretoria). Clicar envia a pergunta;
+se ela tiver um trecho entre [colchetes], vai para o campo de texto com o trecho selecionado para a pessoa completar.
+
+As sugestões ficam na tabela `lobot_sugestoes` do mesmo SQLite das conversas (criada sozinha na primeira vez que o chat
+sobe, com as sugestões iniciais; não há migration para rodar). A pessoa só recebe as ativas do próprio grupo; só o
+admin cria, edita, ativa/desativa, exclui e reordena, na aba **Sugestões** da tela Especialistas, que também mostra os
+cliques e o histórico. O botão **Testar** abre o chat respondendo com as travas de um perfil daquele grupo (só admin;
+a conversa fica salva no nome do admin, com "[Teste · …]" no título).
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

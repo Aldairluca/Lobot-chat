@@ -2,32 +2,29 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { emojiDo, nomeDoGrupo, placeholderDe } from '@/lib/grupos';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
 import { BotaoTema } from './tema';
 
-/**
- * Sugestões da tela inicial, cada uma com a ferramenta do Lobot que ela usa. Só aparecem as que o perfil do
- * usuário libera (ex.: gerente de loja não vê a de faturamento), no máximo 4, na ordem abaixo.
- */
-const SUGESTOES: { texto: string; ferramenta: string }[] = [
-  { texto: 'Qual foi o faturamento e a margem de ontem por loja?', ferramenta: 'faturamento_margem' },
-  { texto: 'Ranking dos vendedores no mês passado', ferramenta: 'performance_vendedores' },
-  { texto: 'Quais clientes frequentes pararam de comprar?', ferramenta: 'clientes_parados' },
-  { texto: 'Quais itens pararam de vender em novembro comparado a outubro?', ferramenta: 'itens_que_pararam' },
-  { texto: 'O que preciso pedir de transferência ao CD?', ferramenta: 'sugestao_transferencia' },
-  { texto: 'Quais pedidos de transferência estão em aberto?', ferramenta: 'pedidos_transferencia_abertos' },
-  { texto: 'Quantas entregas saíram ontem?', ferramenta: 'entregas_periodo' },
-  { texto: 'Qual o estoque e o preço do cimento?', ferramenta: 'estoque_preco' },
-];
-const MAX_SUGESTOES = 4;
+interface Sugestao {
+  id: string;
+  titulo: string;
+  pergunta: string;
+  icone: string | null;
+}
 
 export default function Chat() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [especialista, setEspecialista] = useState('');
   const [admin, setAdmin] = useState(false);
-  const [liberadas, setLiberadas] = useState<string[] | null>(null);
+  /** Sugestões do especialista da pessoa; null enquanto carrega. */
+  const [sugestoes, setSugestoes] = useState<Sugestao[] | null>(null);
+  const [nome, setNome] = useState<string | null>(null);
+  /** Teste do admin (botão Testar das sugestões): responde como esse grupo de especialista. */
+  const [comoGrupo, setComoGrupo] = useState<string | null>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [conversaId, setConversaId] = useState<string | null>(null);
   const [conversas, setConversas] = useState<Conversa[]>([]);
@@ -45,9 +42,18 @@ export default function Chat() {
       .then((d) => {
         setEspecialista(d?.especialista ?? '');
         setAdmin(Boolean(d?.admin));
-        setLiberadas(Array.isArray(d?.ferramentas) ? d.ferramentas : []);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/sugestoes')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        setNome(d?.nome ?? null);
+        setSugestoes(Array.isArray(d?.sugestoes) ? d.sugestoes : []);
+      })
+      .catch(() => setSugestoes([]));
   }, []);
 
   useEffect(() => {
@@ -67,6 +73,7 @@ export default function Chat() {
     if (pensando) return;
     setMensagens([]);
     setConversaId(null);
+    setComoGrupo(null);
     setListaAberta(false);
   }
 
@@ -88,7 +95,7 @@ export default function Chat() {
     carregarConversas();
   }
 
-  async function enviar(pergunta: string) {
+  async function enviar(pergunta: string, grupo: string | null = comoGrupo) {
     const p = pergunta.trim();
     if (!p || pensando) return;
     const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
@@ -101,6 +108,7 @@ export default function Chat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conversaId,
+          ...(grupo ? { comoGrupo: grupo } : {}),
           mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
         }),
       });
@@ -121,10 +129,41 @@ export default function Chat() {
     }
   }
 
-  // Antes de saber o perfil, nenhuma sugestão (para não mostrar uma que o perfil não pode usar).
-  const sugestoes = SUGESTOES.filter((s) => liberadas?.includes(s.ferramenta))
-    .slice(0, MAX_SUGESTOES)
-    .map((s) => s.texto);
+  /** Card clicado: conta o clique e envia; se tiver [algo a completar], vai para o campo com o trecho selecionado. */
+  function usarSugestao(s: Sugestao) {
+    fetch(`/api/sugestoes/${encodeURIComponent(s.id)}/clique`, { method: 'POST' }).catch(() => {});
+    const ph = placeholderDe(s.pergunta);
+    if (!ph) return enviar(s.pergunta);
+    setTexto(s.pergunta);
+    requestAnimationFrame(() => {
+      campo.current?.focus();
+      campo.current?.setSelectionRange(ph.inicio, ph.fim);
+    });
+  }
+
+  // Botão "Testar" da tela de sugestões (admin): /?testar=<pergunta>&como=<grupo> já envia a pergunta.
+  const testeFeito = useRef(false);
+  useEffect(() => {
+    if (testeFeito.current) return;
+    testeFeito.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const pergunta = q.get('testar');
+    const grupo = q.get('como');
+    if (!pergunta || !grupo) return;
+    window.history.replaceState(null, '', '/');
+    setComoGrupo(grupo);
+    if (placeholderDe(pergunta)) {
+      setTexto(pergunta);
+      const ph = placeholderDe(pergunta)!;
+      requestAnimationFrame(() => {
+        campo.current?.focus();
+        campo.current?.setSelectionRange(ph.inicio, ph.fim);
+      });
+    } else {
+      enviar(pergunta, grupo);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function sair() {
     await supabaseNavegador().auth.signOut();
@@ -196,9 +235,15 @@ export default function Chat() {
       <div className="flex min-w-0 flex-1 flex-col">
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 py-6">
+          {comoGrupo && (
+            <p className="mb-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              Teste: respondendo como <strong>{nomeDoGrupo(comoGrupo)}</strong>, com as travas desse especialista. A conversa fica
+              salva no seu nome.
+            </p>
+          )}
           {mensagens.length === 0 && (
-            <div className="mt-16 text-center">
-              <h1 className="text-3xl font-semibold">O que você quer saber hoje?</h1>
+            <div className="mt-12 text-center">
+              <h1 className="text-3xl font-semibold">{nome ? `Oi, ${nome}! O que você quer saber hoje?` : 'Olá! O que você quer saber hoje?'}</h1>
               <p className="mt-3 text-base text-zinc-500 dark:text-zinc-400">
                 {especialista ? (
                   <>
@@ -209,17 +254,31 @@ export default function Chat() {
                   'Respostas de especialistas, com dados do CISS e conforme o seu perfil de acesso.'
                 )}
               </p>
-              <div className="mx-auto mt-8 grid max-w-2xl gap-3 sm:grid-cols-2">
-                {sugestoes.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => enviar(s)}
-                    className="rounded-xl border border-zinc-200 bg-white p-4 text-left text-base hover:border-lobato dark:border-zinc-800 dark:bg-zinc-900"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+              {!comoGrupo && (sugestoes === null || sugestoes.length > 0) && (
+                <div className="mx-auto mt-8 grid max-w-3xl grid-cols-1 gap-3 text-left sm:grid-cols-2">
+                  {sugestoes === null
+                    ? [0, 1, 2, 3].map((i) => (
+                        <div key={i} className="h-[5.5rem] animate-pulse rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900" />
+                      ))
+                    : sugestoes.map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => usarSugestao(s)}
+                          disabled={pensando}
+                          title={s.pergunta}
+                          className="flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-4 hover:border-lobato disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <span className="text-2xl leading-none" aria-hidden>
+                            {emojiDo(s.icone)}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block font-semibold">{s.titulo}</span>
+                            <span className="mt-0.5 line-clamp-2 text-sm text-zinc-500 dark:text-zinc-400">{s.pergunta}</span>
+                          </span>
+                        </button>
+                      ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -249,6 +308,7 @@ export default function Chat() {
       >
         <div className="mx-auto flex max-w-4xl gap-2">
           <textarea
+            ref={campo}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {

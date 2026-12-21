@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { bloqueioDoLobot, LOJAS, MODULOS, type FerramentaCatalogo } from '@/lib/catalogo';
 import { BotaoTema } from '../../tema';
 import { BotaoVoltar } from '../../voltar';
+import { PainelSugestoes } from './sugestoes';
 
 interface Perfil {
   perfil: string;
@@ -75,6 +76,7 @@ export default function Especialistas() {
   const [historico, setHistorico] = useState<Registro[]>([]);
   const [contas, setContas] = useState<Conta[]>([]);
   const [selecionado, setSelecionado] = useState<string | null>(null);
+  const [aba, setAba] = useState<'especialistas' | 'sugestoes'>('especialistas');
   const [form, setForm] = useState<Perfil | null>(null);
   const [novo, setNovo] = useState(false);
   const [carregando, setCarregando] = useState(true);
@@ -216,7 +218,28 @@ export default function Especialistas() {
         </div>
       </header>
 
-      {carregando ? (
+      <nav className="flex gap-1 border-b border-zinc-200 bg-white px-5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+        {([
+          ['especialistas', 'Especialistas'],
+          ['sugestoes', 'Sugestões'],
+        ] as const).map(([id, rotulo]) => (
+          <button
+            key={id}
+            onClick={() => setAba(id)}
+            className={`-mb-px border-b-2 px-3 py-2 font-medium ${
+              aba === id ? 'border-lobato text-lobato-escuro dark:text-orange-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </nav>
+
+      {semAcesso ? (
+        <p className="p-6 text-sm text-zinc-500 dark:text-zinc-400">{semAcesso}</p>
+      ) : aba === 'sugestoes' ? (
+        <PainelSugestoes />
+      ) : carregando ? (
         <p className="p-6 text-sm text-zinc-500 dark:text-zinc-400">Carregando…</p>
       ) : semAcesso ? (
         <p className="p-6 text-sm text-zinc-500 dark:text-zinc-400">{semAcesso}</p>

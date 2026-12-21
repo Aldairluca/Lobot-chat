@@ -13,6 +13,7 @@ import { copyFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isMap, isScalar, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import { LOJAS, MODULOS } from './catalogo';
+import { grupoDoPerfil } from './grupos';
 import { registrar, resumirMudanca } from './historico';
 
 export interface PerfilResumo {
@@ -61,6 +62,8 @@ function gestor(perfil: string, loja: number, especialista: string): Modelo {
       'transferencias_cd',
       'entregas_periodo',
       'itens_entrega',
+      // Sem faturamento: só o número de vendas e o ranking de produtos por quantidade (sem R$).
+      'faturamento_margem',
     ],
   };
 }
@@ -201,6 +204,20 @@ function listar(doc: Document): PerfilResumo[] {
 /** Todos os perfis do arquivo (inclusive os de teste). */
 export function lerPerfis(): PerfilResumo[] {
   return listar(abrir());
+}
+
+/**
+ * Um usuário de um perfil do grupo (lib/grupos.ts), para o botão "Testar" das sugestões: o admin pergunta e o Lobot
+ * responde com as travas daquele perfil. Vale também o usuário de reserva de um perfil vazio. null = nenhum perfil.
+ */
+export function usuarioParaTestar(grupo: string): { usuario: string; perfil: string } | null {
+  for (const item of itens(abrir())) {
+    const perfil = nomeDe(item) ?? '';
+    if (!perfil || ehPerfilDeTeste(perfil) || grupoDoPerfil(perfil) !== grupo) continue;
+    const usuario = (usuariosDe(item)?.items ?? []).map((u) => textoDe(u) ?? '').find(Boolean);
+    if (usuario) return { usuario, perfil };
+  }
+  return null;
 }
 
 /** Perfis que aparecem na tela de usuários (sem os de teste). */

@@ -34,10 +34,9 @@ type Modelo = Record<string, string | number | boolean | (string | number)[]>;
 
 /**
  * Gerente de loja: só a operação da loja dele (estoque, preço, transferências, entregas).
- * NÃO vê faturamento, margem nem totais de venda da loja (faturamento_margem, comparar_itens, diagnostico_queda,
- * simular_retirada_mix ficam fora), nem ranking e descontos da equipe, nem clientes (clientes_parados fora).
- * itens_que_pararam foi liberado pela diretoria, mas o Lobot o bloqueia em perfil sem margem (ainda não esconde
- * custo/margem); entra aqui quando o Lobot passar a esconder.
+ * NÃO vê faturamento, margem nem totais de venda da loja (comparar_itens, diagnostico_queda, simular_retirada_mix
+ * ficam fora; faturamento_margem e itens_que_pararam só com quantidades), nem ranking e descontos da equipe, nem
+ * clientes (clientes_parados fora).
  * Decisão da diretoria em 16/12/2026.
  */
 function gestor(perfil: string, loja: number, especialista: string): Modelo {
@@ -64,6 +63,8 @@ function gestor(perfil: string, loja: number, especialista: string): Modelo {
       'itens_entrega',
       // Sem faturamento: só o número de vendas e o ranking de produtos por quantidade (sem R$).
       'faturamento_margem',
+      // Itens parados, em quantidade (sem valor, custo nem margem).
+      'itens_que_pararam',
     ],
   };
 }

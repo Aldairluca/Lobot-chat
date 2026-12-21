@@ -190,6 +190,8 @@ export function esconderCustoMargem(r: ResultadoFerramenta): ResultadoFerramenta
 const COLUNA_VALOR = /valor|fatur|receita|ticket|venda_(bruta|liquida)|devolu/i;
 /** Única coluna em R$ que fica para perfil sem faturamento: preço de tabela (e promoção) do produto. */
 const COLUNA_PRECO = /pre[çc]o|promo/i;
+/** Notas de período/lojas: mantidas mesmo sem faturamento. */
+const NOTA_PERIODO = /^(Período|Referência|Histórico|Empresas|Somente|Lojas)/;
 /** Notas que falam de valores em R$, faturamento ou margem. */
 const NOTA_VALOR = /R\$|\bvalor|bruta|l[ií]quida|lucr|margem|ticket|fatur/i;
 
@@ -206,7 +208,8 @@ function ehColunaDeValor(c: Coluna): boolean {
 export function esconderValores(r: ResultadoFerramenta): ResultadoFerramenta {
   return {
     ...r,
-    notas: r.notas?.filter((n) => !NOTA_VALOR.test(n)),
+    // Notas de período e de lojas ficam sempre (a resposta precisa das datas), mesmo citando "valor".
+    notas: r.notas?.filter((n) => NOTA_PERIODO.test(n) || !NOTA_VALOR.test(n)),
     tabelas: r.tabelas.map((t) => {
       const fora = new Set(t.colunas.filter(ehColunaDeValor).map((c) => c.chave));
       if (!fora.size) return t;

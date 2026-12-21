@@ -50,7 +50,7 @@ export const CATALOGO: FerramentaCatalogo[] = [
   { nome: 'clientes_parados', modulo: 'vendas', titulo: 'Clientes que pararam de comprar', mostra: 'nome e bairro de clientes e quanto compravam (sem faturamento: sem os valores)', respeitaMargem: true, respeitaFaturamento: true, escopoVendedor: true },
   { nome: 'comparar_itens', modulo: 'vendas', titulo: 'Comparar itens entre períodos', mostra: 'venda líquida, lucro e margem por produto e o total da loja' },
   { nome: 'diagnostico_queda', modulo: 'vendas', titulo: 'Diagnóstico de queda', mostra: 'venda, margem, preço praticado e estoque de produtos em queda' },
-  { nome: 'itens_que_pararam', modulo: 'vendas', titulo: 'Itens que pararam de vender', mostra: 'venda por item, estoque parado e, se pedido, custo e margem' },
+  { nome: 'itens_que_pararam', modulo: 'vendas', titulo: 'Itens que pararam de vender', mostra: 'itens que pararam de vender, com estoque parado (sem faturamento: só quantidades; sem margem: sem custo)', respeitaMargem: true, respeitaFaturamento: true },
   { nome: 'simular_retirada_mix', modulo: 'vendas', titulo: 'Simular retirada do mix', mostra: 'venda e margem que se perde ao tirar produtos' },
   { nome: 'estoque_preco', modulo: 'vendas', titulo: 'Estoque e preço', mostra: 'saldo por loja, preço de venda e promoção', respeitaMargem: true, respeitaFaturamento: true, escopoVendedor: true },
   { nome: 'entregas_periodo', modulo: 'vendas', titulo: 'Entregas no período', mostra: 'quantidade de entregas por loja e dia', respeitaMargem: true, respeitaFaturamento: true },

@@ -114,6 +114,7 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
       content: m.texto,
     }));
     const usadas: string[] = [];
+    let pediuFinal = false;
 
     for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
       const resp = await anthropic.messages.create({ model: modelo, max_tokens: 4096, system, tools: ferramentas, messages: historico });
@@ -124,6 +125,27 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
           .map((b) => b.text)
           .join('\n')
           .trim();
+        // Às vezes o modelo encerra sem texto (ou é cortado no limite) depois de consultar: pede uma vez a resposta
+        // final com o que já foi consultado, em vez de mostrar "não consegui".
+        if ((!texto || resp.stop_reason === 'max_tokens') && !pediuFinal) {
+          pediuFinal = true;
+          console.error(`[lobot-chat] resposta ${texto ? 'cortada' : 'vazia'} (stop_reason=${resp.stop_reason}); pedindo a resposta final`);
+          const pedido = texto
+            ? 'Sua resposta foi cortada. Reescreva a resposta final inteira, mais curta.'
+            : 'Escreva agora a resposta final ao usuário, curta, com base nos resultados das ferramentas acima. Se elas '
+              + 'não respondem à pergunta, diga em uma frase o que faltou e o que você consegue mostrar.';
+          const ultima = historico[historico.length - 1];
+          if (resp.content.length) {
+            historico.push({ role: 'assistant', content: resp.content });
+            historico.push({ role: 'user', content: pedido });
+          } else if (ultima?.role === 'user' && Array.isArray(ultima.content)) {
+            // Resposta sem nenhum bloco: o pedido vai junto dos resultados das ferramentas (mantém a alternância).
+            ultima.content.push({ type: 'text', text: pedido });
+          } else if (ultima?.role === 'user' && typeof ultima.content === 'string') {
+            ultima.content = `${ultima.content}\n\n${pedido}`;
+          }
+          continue;
+        }
         return { papel: 'lobot', texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas };
       }
 

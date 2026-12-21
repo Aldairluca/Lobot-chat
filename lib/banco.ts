@@ -65,7 +65,23 @@ export function banco(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS sugestoes_especialista ON lobot_sugestoes (especialista, ordem);
     CREATE TABLE IF NOT EXISTS lobot_meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS lobot_proximas_cliques (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      especialista TEXT NOT NULL,
+      texto TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS proximas_cliques_data ON lobot_proximas_cliques (especialista, created_at);
+    CREATE TABLE IF NOT EXISTS lobot_proximas_config (
+      especialista TEXT PRIMARY KEY,
+      ativo INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
+  // Colunas novas em tabelas que já existiam (o CREATE TABLE IF NOT EXISTS não as acrescenta).
+  const colunas = (db.prepare('PRAGMA table_info(mensagens)').all() as unknown as { name: string }[]).map((c) => c.name);
+  if (!colunas.includes('proximas')) db.exec('ALTER TABLE mensagens ADD COLUMN proximas TEXT');
   g.__lobotChatDb = db;
   return db;
 }

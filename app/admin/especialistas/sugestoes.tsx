@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { emojiDo, ICONES } from '@/lib/grupos';
+import { PRIMEIRO_CHIP } from '@/lib/proximas';
 
 interface Sugestao {
   id: string;
@@ -28,6 +29,29 @@ interface Registro {
   resumo: string;
 }
 
+interface ChipClicado {
+  especialista: string;
+  texto: string;
+  cliques: number;
+  pessoas: number;
+}
+
+interface ResultadoTeste {
+  pergunta: string;
+  texto: string;
+  erro: boolean;
+  ferramentas: string[];
+  proximas: string[];
+  vazou: boolean;
+  suspeitas: string[];
+}
+
+/** Roteiro sugerido para o teste das próximas perguntas (o admin pode editar). */
+const ROTEIROS: Record<string, string[]> = {
+  financeiro: ['Quanto temos a receber vencendo esta semana, por loja?', 'Quais clientes estão com títulos em atraso há mais de 30 dias?', 'Obrigado!'],
+  logistica: ['Quantas entregas cada loja teve esta semana?', PRIMEIRO_CHIP, 'Quais pedidos estão com entrega atrasada hoje?'],
+};
+
 type Form = { id: string | null; especialista: string; titulo: string; pergunta: string; icone: string | null; ativo: boolean };
 
 const campo =
@@ -50,6 +74,11 @@ export function PainelSugestoes() {
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [carregando, setCarregando] = useState(true);
+  const [ligadas, setLigadas] = useState<Record<string, boolean>>({});
+  const [clicados, setClicados] = useState<ChipClicado[]>([]);
+  const [roteiro, setRoteiro] = useState('');
+  const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<{ grupo: string; perfil: string; resultados: ResultadoTeste[] } | null>(null);
 
   const carregar = useCallback(async () => {
     const r = await fetch('/api/admin/sugestoes');
@@ -59,6 +88,12 @@ export function PainelSugestoes() {
       setSugestoes(d.sugestoes);
       setGrupos(d.grupos);
       setHistorico(d.historico);
+    }
+    const p = await fetch('/api/admin/proximas').catch(() => null);
+    const dp = p?.ok ? await p.json().catch(() => null) : null;
+    if (dp) {
+      setLigadas(dp.config ?? {});
+      setClicados(dp.maisClicados ?? []);
     }
     setCarregando(false);
   }, []);
@@ -105,7 +140,47 @@ export function PainelSugestoes() {
     window.open(`/?${q.toString()}`, '_blank');
   }
 
+  // Roteiro do teste: o sugerido para o grupo, ou a primeira sugestão ativa dele seguida de dois cliques em chip.
+  useEffect(() => {
+    const primeira = sugestoes.find((s) => s.especialista === grupo && s.ativo && !s.pergunta.includes('['))?.pergunta;
+    setRoteiro((ROTEIROS[grupo] ?? (primeira ? [primeira, PRIMEIRO_CHIP, PRIMEIRO_CHIP] : [])).join('\n'));
+  }, [grupo, sugestoes]);
+
+  async function alternarProximas() {
+    const ativo = !(ligadas[grupo] ?? true);
+    setOcupado(true);
+    const r = await fetch('/api/admin/proximas', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grupo, ativo }) }).catch(() => null);
+    setOcupado(false);
+    if (r?.ok) {
+      setLigadas((x) => ({ ...x, [grupo]: ativo }));
+      setAviso({ texto: ativo ? 'Próximas perguntas ligadas.' : 'Próximas perguntas desligadas.', erro: false });
+      carregar();
+    } else setAviso({ texto: 'Não consegui mudar. Tente de novo.', erro: true });
+  }
+
+  async function rodarTeste() {
+    setTestando(true);
+    setTeste(null);
+    setAviso(null);
+    try {
+      const r = await fetch('/api/admin/proximas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grupo, perguntas: roteiro.split('\n').map((x) => x.trim()).filter(Boolean) }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) setAviso({ texto: d.erro ?? 'O teste falhou.', erro: true });
+      else setTeste({ grupo, perfil: d.perfil, resultados: d.resultados });
+    } catch {
+      setAviso({ texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true });
+    } finally {
+      setTestando(false);
+    }
+  }
+
   const doGrupo = sugestoes.filter((s) => s.especialista === grupo);
+  const chipsDoGrupo = clicados.filter((c) => c.especialista === grupo);
+  const proximasLigadas = ligadas[grupo] ?? true;
   const atual = grupos.find((g) => g.id === grupo);
   const hist = historico.filter((h) => h.perfil === `sugestões/${grupo}`);
 
@@ -231,6 +306,73 @@ export function PainelSugestoes() {
               </ul>
             ) : (
               <p className={dica}>Nenhuma sugestão para este especialista: a tela inicial mostra só a saudação.</p>
+            )}
+          </section>
+
+          <section className={caixa}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">Próximas perguntas</h3>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={proximasLigadas} disabled={ocupado} onChange={alternarProximas} />
+                sugestões de próxima pergunta {proximasLigadas ? 'ligadas' : 'desligadas'}
+              </label>
+            </div>
+            <p className={`mb-3 ${dica}`}>
+              Chips de continuação embaixo de cada resposta (&quot;Ver por loja&quot;, &quot;Comparar com o mês passado&quot;). Os mais
+              clicados são bons candidatos a virar card na tela inicial.
+            </p>
+            <p className="mb-1 text-sm font-medium">Mais clicados nos últimos 30 dias</p>
+            {chipsDoGrupo.length ? (
+              <ol className="mb-4 list-decimal space-y-0.5 pl-5 text-sm">
+                {chipsDoGrupo.map((c) => (
+                  <li key={c.texto}>
+                    {c.texto} <span className={dica}>· {c.cliques} clique(s), {c.pessoas} pessoa(s)</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={`mb-4 ${dica}`}>Nenhum clique ainda.</p>
+            )}
+
+            <p className="mb-1 text-sm font-medium">Teste de ponta a ponta</p>
+            <p className={`mb-2 ${dica}`}>
+              Uma pergunta por linha (até 4), respondidas em sequência como este especialista, sem salvar conversa. Escreva
+              &quot;{PRIMEIRO_CHIP}&quot; para clicar no primeiro chip da resposta anterior. Leva cerca de 30 s por pergunta.
+            </p>
+            <textarea value={roteiro} onChange={(e) => setRoteiro(e.target.value)} rows={4} className={`${campo} font-mono`} />
+            <button
+              onClick={rodarTeste}
+              disabled={testando || !roteiro.trim() || !atual?.temPerfil}
+              className="mt-2 rounded-lg bg-lobato px-4 py-2 text-sm font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
+            >
+              {testando ? 'Testando…' : 'Rodar teste'}
+            </button>
+            {teste && teste.grupo === grupo && (
+              <div className="mt-4 space-y-3">
+                <p className={dica}>Respondido como o perfil {teste.perfil}.</p>
+                {teste.resultados.map((r, i) => (
+                  <div key={i} className="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700">
+                    <p className="font-medium">
+                      {i + 1}. {r.pergunta}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-300">{r.texto.slice(0, 600)}{r.texto.length > 600 ? '…' : ''}</p>
+                    <p className={`mt-2 ${dica}`}>Consultado: {r.ferramentas.join(', ') || 'nada'}</p>
+                    <p className="mt-1">
+                      Chips: {r.proximas.length ? r.proximas.map((p) => <span key={p} className="mr-1 inline-block rounded-full border border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-600">{p}</span>) : <span className={dica}>nenhum</span>}
+                    </p>
+                    <p className="mt-1 text-xs">
+                      <span className={r.vazou ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}>
+                        {r.vazou ? 'bloco <proximas> VAZOU no texto' : 'bloco não vazou'}
+                      </span>
+                      {' · '}
+                      <span className={r.suspeitas.length ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}>
+                        {r.suspeitas.length ? `fora do acesso?: ${r.suspeitas.join(', ')}` : 'nenhum chip fora do acesso'}
+                      </span>
+                      {r.erro && <span className="text-red-600 dark:text-red-400"> · deu erro</span>}
+                    </p>
+                  </div>
+                ))}
+              </div>
             )}
           </section>
 

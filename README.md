@@ -143,6 +143,18 @@ admin cria, edita, ativa/desativa, exclui e reordena, na aba **Sugestões** da t
 cliques e o histórico. O botão **Testar** abre o chat respondendo com as travas de um perfil daquele grupo (só admin;
 a conversa fica salva no nome do admin, com "[Teste · …]" no título).
 
+## Próximas perguntas
+Embaixo da última resposta aparecem 2 ou 3 chips de continuação ("Ver por loja", "Comparar com o mês passado"). O
+modelo os escreve no fim da resposta num bloco `<proximas>[...]</proximas>`, que o servidor tira do texto antes de
+devolver e salvar (não há streaming, então o bloco nunca chega à tela nem ao relatório); bloco malformado é ignorado
+e vai para o log. Os chips ficam na coluna `proximas` da tabela `mensagens` (reaparecem ao reabrir a conversa).
+"Montar relatório disso" só pode aparecer a partir da 3ª resposta com dados e abre o Montar relatório.
+
+Cada clique vai para `lobot_proximas_cliques` no nome de quem clicou. Na aba **Sugestões** da tela Especialistas, o
+admin liga/desliga os chips por especialista (`lobot_proximas_config`, padrão ligado), vê os mais clicados dos
+últimos 30 dias e roda um teste de ponta a ponta (perguntas em sequência respondidas como o especialista, com aviso
+de bloco vazado e de chip fora do acesso).
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

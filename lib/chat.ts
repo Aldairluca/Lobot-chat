@@ -1,0 +1,153 @@
+/**
+ * A resposta do chat: prompt (regras gerais + instruções do especialista vindas do Lobot + formato), o laço de
+ * ferramentas com o Claude e as sugestões de próxima pergunta. Usado por /api/chat e pelo teste do admin.
+ */
+import 'server-only';
+import Anthropic from '@anthropic-ai/sdk';
+import type { MensagemSalva } from './conversas';
+import { chamarFerramenta, sessoesDoUsuario } from './lobot';
+import { instrucaoProximas, MIN_RESPOSTAS_RELATORIO, separarProximas } from './proximas';
+
+const MAX_RODADAS = 10;
+export const MAX_MENSAGENS = 30;
+export const MAX_TEXTO = 8000;
+const MAX_RESULTADO = 60000;
+
+export interface Mensagem {
+  papel: 'usuario' | 'lobot';
+  texto: string;
+}
+
+function hojeManaus(): string {
+  return new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Manaus', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Vai no fim do prompt (depois das instruções dos módulos) para pesar mais: respostas curtas. */
+function formato(comChips: boolean): string {
+  return [
+  '',
+  '=== Formato da resposta (vale para toda resposta; as restrições do perfil continuam valendo) ===',
+  '- Seja CURTO: no máximo 3 frases curtas, mais uma tabela só se ela for necessária. Quem lê está no balcão ou no celular.',
+  '- Não repita no texto os números que já estão na tabela; destaque só o principal.',
+  '- Não acrescente listas de observações, explicações de como o número é calculado, fontes ou ressalvas, a menos que',
+  '  mudem a conclusão (ex.: dado incompleto).',
+  comChips
+    ? '- Não termine o texto oferecendo mais coisa ("Quer ver por produto?"): as sugestões vão no bloco <proximas>.'
+    : '- Se tiver algo a mais útil, ofereça em uma linha ("Quer ver por produto?").',
+  '- Pergunta simples (um número, sim/não) = resposta de uma linha, sem tabela.',
+].join('\n');
+}
+
+function promptBase(email: string): string {
+  return [
+    'Você é o Lobot, o assistente de dados da Lobato Casa e Construção, dentro do site interno da empresa.',
+    'Responde perguntas sobre vendas, margem, vendedores, clientes, estoque, entregas e financeiro usando as ferramentas do Lobot,',
+    'que leem o ERP CISS (somente leitura).',
+    '',
+    'Regras:',
+    '- Responda em português do Brasil. Comece pela resposta (o número ou a conclusão).',
+    '- Nunca invente números: todo número vem de uma ferramenta. Se nenhuma ferramenta responde, diga isso.',
+    '- Prefira as ferramentas fixas; use consulta_livre só quando nenhuma responder (e só se o perfil permitir).',
+    '- Quando montar um indicador com consulta_livre (não existe ferramenta fixa para ele), CONFIRA A BASE antes de',
+    '  responder, na mesma resposta: tire da conta itens cancelados, devolvidos, com quantidade zerada, transferências e',
+    '  duplicados, e confira se o total bate com a soma das partes. Só depois dê o número. Não publique um número para',
+    '  corrigir na pergunta seguinte. Diga em uma linha que é um cálculo próprio, não conferido com uma tela do CISS.',
+    '- Se mesmo assim descobrir que um número que você deu antes estava errado, comece dizendo isso claramente',
+    '  ("Corrijo o número anterior: …") e explique o motivo em uma frase.',
+    '- Se a pergunta não tiver período e ele for necessário, pergunte antes de consultar.',
+    '- Mostre listas e comparações em tabela Markdown, com no máximo 10 linhas e só as colunas que respondem à pergunta; diga quantas existem no total.',
+    '- Não mostre dados pessoais de clientes além do nome e do bairro.',
+    '- As suas respostas anteriores nesta conversa foram montadas com resultados reais das ferramentas; esses resultados',
+    '  não são reenviados a você, só o texto. Confie nelas: nunca diga que um dado anterior foi inventado ou que não veio',
+    '  de consulta. Se precisar de um detalhe que não está no texto, consulte a ferramenta de novo.',
+    '- O site não gera planilhas ainda; se pedirem Excel, diga que por enquanto isso é feito pelo Lobot no Claude desktop.',
+    `- Hoje é ${hojeManaus()} (horário de Manaus). Usuário: ${email}.`,
+  ].join('\n');
+}
+
+export interface OpcoesResposta {
+  /** Sugestões de próxima pergunta ligadas para o especialista. */
+  proximas: boolean;
+  /** Respostas com dados que a conversa já tinha (para o chip "Montar relatório disso"). */
+  respostasComDadosAntes: number;
+}
+
+/**
+ * Responde e separa o bloco <proximas> do texto (o bloco nunca sai daqui: nem na tela, nem no banco). Se o bloco vier
+ * errado, a resposta sai sem sugestões e o problema vai para o log.
+ */
+export async function responder(email: string, mensagens: Mensagem[], o: OpcoesResposta): Promise<MensagemSalva> {
+  const podeRelatorio = o.respostasComDadosAntes + 1 >= MIN_RESPOSTAS_RELATORIO;
+  const extra = formato(o.proximas) + (o.proximas ? '\n' + instrucaoProximas(podeRelatorio) : '');
+  const r = await responderBruto(email, mensagens, extra);
+  if (r.erro) return r;
+  const comDados = !!r.ferramentas?.length;
+  const sep = separarProximas(r.texto, {
+    permitirRelatorio: comDados && o.respostasComDadosAntes + 1 >= MIN_RESPOSTAS_RELATORIO,
+    jaPerguntadas: mensagens.filter((m) => m.papel === 'usuario').map((m) => m.texto),
+  });
+  if (sep.problema) console.error('[lobot-chat] próximas perguntas:', sep.problema);
+  return {
+    ...r,
+    texto: sep.texto || r.texto.replace(/<proximas>[\s\S]*$/i, '').trim(),
+    ...(o.proximas && sep.proximas.length ? { proximas: sep.proximas } : {}),
+  };
+}
+
+/** Conversa com o Claude, chamando as ferramentas do Lobot, até sair a resposta. */
+async function responderBruto(email: string, mensagens: Mensagem[], extra: string): Promise<MensagemSalva> {
+  try {
+    const sessoes = await sessoesDoUsuario(email);
+    const ferramentas: Anthropic.Tool[] = sessoes.flatMap((s) =>
+      s.ferramentas.map((f) => ({
+        name: f.nome,
+        description: `[módulo ${f.modulo}] ${f.descricao}`.slice(0, 4000),
+        input_schema: f.esquema as Anthropic.Tool['input_schema'],
+      })),
+    );
+    const system = [promptBase(email), ...sessoes.map((s) => `\n=== Módulo ${s.modulo} ===\n${s.instrucoes}`), extra].join('\n');
+
+    const anthropic = new Anthropic();
+    const modelo = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+    const historico: Anthropic.MessageParam[] = mensagens.map((m) => ({
+      role: m.papel === 'usuario' ? 'user' : 'assistant',
+      content: m.texto,
+    }));
+    const usadas: string[] = [];
+
+    for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
+      const resp = await anthropic.messages.create({ model: modelo, max_tokens: 4096, system, tools: ferramentas, messages: historico });
+
+      if (resp.stop_reason !== 'tool_use') {
+        const texto = resp.content
+          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+          .map((b) => b.text)
+          .join('\n')
+          .trim();
+        return { papel: 'lobot', texto: texto || 'Não consegui montar uma resposta. Tente perguntar de outro jeito.', ferramentas: usadas };
+      }
+
+      historico.push({ role: 'assistant', content: resp.content });
+      const resultados: Anthropic.ToolResultBlockParam[] = [];
+      for (const bloco of resp.content) {
+        if (bloco.type !== 'tool_use') continue;
+        let r: { texto: string; erro: boolean };
+        try {
+          r = await chamarFerramenta(sessoes, bloco.name, (bloco.input ?? {}) as Record<string, unknown>);
+        } catch (e) {
+          r = { texto: `Falha ao executar: ${e instanceof Error ? e.message : String(e)}`, erro: true };
+        }
+        // Só conta como consultada a ferramenta que trouxe dados (acesso negado ou erro não conta): é o que
+        // aparece em "Consultado:" e o que decide se a resposta pode entrar num relatório.
+        if (!r.erro) usadas.push(bloco.name.split('__').pop() ?? bloco.name);
+        resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: r.texto.slice(0, MAX_RESULTADO), is_error: r.erro });
+      }
+      historico.push({ role: 'user', content: resultados });
+    }
+    return { papel: 'lobot', texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('[lobot-chat]', msg);
+    return { papel: 'lobot', texto: msg, erro: true };
+  }
+}

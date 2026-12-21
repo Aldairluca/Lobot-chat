@@ -7,6 +7,8 @@ export interface Mensagem {
   texto: string;
   ferramentas?: string[];
   erro?: boolean;
+  /** Sugestões de próxima pergunta (chips) desta resposta. */
+  proximas?: string[];
 }
 
 export interface Conversa {
@@ -15,8 +17,11 @@ export interface Conversa {
   atualizadaEm: string;
 }
 
-/** Balões da conversa: pergunta à direita, resposta (Markdown) à esquerda. Usado no chat e na tela do admin. */
-export function ListaMensagens({ mensagens }: { mensagens: Mensagem[] }) {
+/**
+ * Balões da conversa: pergunta à direita, resposta (Markdown) à esquerda. Usado no chat e na tela do admin.
+ * Com onProxima, a ÚLTIMA resposta mostra os chips de próxima pergunta (as anteriores não).
+ */
+export function ListaMensagens({ mensagens, onProxima }: { mensagens: Mensagem[]; onProxima?: (texto: string) => void }) {
   return (
     <>
       {mensagens.map((m, i) =>
@@ -38,6 +43,20 @@ export function ListaMensagens({ mensagens }: { mensagens: Mensagem[] }) {
             </div>
             {!!m.ferramentas?.length && (
               <div className="mt-1 px-2 text-xs text-zinc-400 dark:text-zinc-500">Consultado: {[...new Set(m.ferramentas)].join(', ')}</div>
+            )}
+            {onProxima && i === mensagens.length - 1 && !m.erro && !!m.proximas?.length && (
+              <div className="aparecer mt-2 flex flex-wrap items-center gap-2 px-1">
+                <span className="text-xs text-zinc-400 dark:text-zinc-500">Continuar:</span>
+                {m.proximas.map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => onProxima(p)}
+                    className="max-w-full truncate rounded-full border border-zinc-300 bg-white px-3 py-1 text-sm text-zinc-700 hover:border-lobato hover:text-lobato-escuro dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-orange-300"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         ),

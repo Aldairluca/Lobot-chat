@@ -23,6 +23,8 @@ export interface MensagemSalva {
   papel: 'usuario' | 'lobot';
   texto: string;
   ferramentas?: string[];
+  /** Sugestões de próxima pergunta (chips) desta resposta. */
+  proximas?: string[];
   erro?: boolean;
 }
 
@@ -63,8 +65,8 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
     | undefined;
   if (!c) return null;
   const linhas = db
-    .prepare('SELECT papel, texto, ferramentas, erro FROM mensagens WHERE conversa_id = ? ORDER BY id')
-    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number }[];
+    .prepare('SELECT papel, texto, ferramentas, erro, proximas FROM mensagens WHERE conversa_id = ? ORDER BY id')
+    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number; proximas: string | null }[];
   return {
     titulo: c.titulo,
     usuario: c.usuario,
@@ -73,6 +75,7 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
       texto: l.texto,
       ...(l.ferramentas ? { ferramentas: JSON.parse(l.ferramentas) as string[] } : {}),
       ...(l.erro ? { erro: true } : {}),
+      ...(l.proximas ? { proximas: JSON.parse(l.proximas) as string[] } : {}),
     })),
   };
 }
@@ -103,9 +106,9 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       db.prepare('UPDATE conversas SET atualizada_em = ? WHERE id = ?').run(agora, conversa);
     }
     const ins = db.prepare(
-      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em, proximas) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    ins.run(conversa, 'usuario', pergunta, null, 0, agora);
+    ins.run(conversa, 'usuario', pergunta, null, 0, agora, null);
     ins.run(
       conversa,
       'lobot',
@@ -113,6 +116,7 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       resposta.ferramentas?.length ? JSON.stringify(resposta.ferramentas) : null,
       resposta.erro ? 1 : 0,
       agora,
+      resposta.proximas?.length ? JSON.stringify(resposta.proximas) : null,
     );
     db.exec('COMMIT');
     return conversa;

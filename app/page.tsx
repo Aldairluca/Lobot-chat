@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emojiDo, nomeDoGrupo, placeholderDe } from '@/lib/grupos';
+import { CHIP_RELATORIO } from '@/lib/proximas';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
 import { BotaoTema } from './tema';
@@ -121,12 +122,27 @@ export default function Chat() {
         setConversaId(d.conversaId);
         carregarConversas();
       }
-      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas }]);
+      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas }]);
     } catch {
       setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
     } finally {
       setPensando(false);
     }
+  }
+
+  /** Chip de próxima pergunta: registra o clique e envia como mensagem (o de relatório abre o Montar relatório). */
+  function usarProxima(texto: string) {
+    if (pensando) return;
+    fetch('/api/proximas/clique', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto, ...(comoGrupo ? { comoGrupo } : {}) }),
+    }).catch(() => {});
+    if (texto === CHIP_RELATORIO) {
+      if (conversaId) router.push(`/relatorio/${conversaId}`);
+      return;
+    }
+    enviar(texto);
   }
 
   /** Card clicado: conta o clique e envia; se tiver [algo a completar], vai para o campo com o trecho selecionado. */
@@ -292,7 +308,7 @@ export default function Chat() {
               </Link>
             </div>
           )}
-          <ListaMensagens mensagens={mensagens} />
+          <ListaMensagens mensagens={mensagens} onProxima={pensando ? undefined : usarProxima} />
 
           {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}
           <div ref={fim} />

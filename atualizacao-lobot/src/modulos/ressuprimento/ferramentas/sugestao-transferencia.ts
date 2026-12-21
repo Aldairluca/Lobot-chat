@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { definirFerramenta, type Coluna } from '../../../nucleo/ferramentas.js';
-import { loja, nomeLoja, parametroLoja } from '../comum.js';
+import { exigirLojaDoPerfil, loja, nomeLoja, parametroLoja } from '../comum.js';
 import { PADROES, sugerirTransferencias } from '../motor.js';
 
 export const COLUNAS_SUGESTAO: Coluna[] = [
@@ -59,6 +59,7 @@ export const sugestaoTransferencia = definirFerramenta({
   respeitaFaturamento: true,
   async executar(a, ctx) {
     const destino = loja(a.loja_destino).emp;
+    exigirLojaDoPerfil(ctx, destino);
     a.origens?.forEach((o) => loja(o));
     const r = await sugerirTransferencias(ctx, {
       lojaDestino: destino, origens: a.origens, produtos: a.produtos, metaDias: a.meta_dias, minimoExposicao: a.minimo_exposicao,

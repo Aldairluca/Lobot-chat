@@ -1,7 +1,8 @@
 import { definirFerramenta, type Coluna } from '../../../nucleo/ferramentas.js';
 import {
   LOJAS, NOME_ETAPA, arred, carregarPedidosCompra, carregarPrazoFornecedor, carregarProdutos, carregarRgPendentes,
-  carregarRuptura, carregarSaldo, carregarTransferencias, carregarVendaMes, dias, hoje, loja, meses, nomeLoja,
+  carregarRuptura, carregarSaldo, carregarTransferencias, carregarVendaMes, dias, envolveLojaDoPerfil, exigirLojaDoPerfil, hoje, loja,
+  lojaDoPerfil, meses, nomeLoja,
   parametroLoja, produtosParam, rota, somarDias,
 } from '../comum.js';
 import { PADROES, calcularDemanda, preverPedidoCompra, sugerirTransferencias, textoMeses } from '../motor.js';
@@ -49,7 +50,8 @@ export const situacaoItem = definirFerramenta({
     }
 
     // Transferências (60 dias) com tempo por etapa
-    const transf = await carregarTransferencias(ctx, somarDias(h, -60), { produtos: prods });
+    // Estoque: todas as lojas. Transferências, R/G e pedidos de compra: só os que envolvem as lojas do perfil.
+    const transf = (await carregarTransferencias(ctx, somarDias(h, -60), { produtos: prods })).filter((t) => envolveLojaDoPerfil(ctx, t.orig, t.dest));
     const linhasTransf = transf.map((t) => ({
       prod: t.prod, nome: nome(t.prod), rota: rota(t.orig, t.dest), tipo: t.tipo === 'R' ? 'reposição' : 'pedido de cliente',
       pedido: t.pedido, rg: t.rg ?? '', qtd: t.qtd, etapa: NOME_ETAPA[t.etapa],
@@ -60,13 +62,13 @@ export const situacaoItem = definirFerramenta({
       d_total: t.dtReceb ? dias(t.dtPedido, t.dtReceb) : null,
       idade: ['a', 'b', 'c'].includes(t.etapa) ? dias(t.dtPedido, h) : null,
     }));
-    const rgs = (await carregarRgPendentes(ctx, somarDias(h, -60), prods)).map((r) => ({
+    const rgs = (await carregarRgPendentes(ctx, somarDias(h, -60), prods)).filter((r) => envolveLojaDoPerfil(ctx, r.orig, r.dest)).map((r) => ({
       prod: r.prod, nome: nome(r.prod), rota: rota(r.orig, r.dest), rg: r.rg, data: r.dtPedido, qtd: r.qtd, idade: dias(r.dtPedido, h),
     }));
 
     // Pedidos de compra
     const prazoForn = await carregarPrazoFornecedor(ctx);
-    const pcs = (await carregarPedidosCompra(ctx, emps, prods)).map((pc) => preverPedidoCompra(pc, prazoForn, PADROES.folgaDias, h)).map((x) => ({
+    const pcs = (await carregarPedidosCompra(ctx, emps, prods)).filter((pc) => lojaDoPerfil(ctx, pc.emp)).map((pc) => preverPedidoCompra(pc, prazoForn, PADROES.folgaDias, h)).map((x) => ({
       prod: x.pc.prod, nome: nome(x.pc.prod), loja: nomeLoja(x.pc.emp), pedido: x.pc.pedido, fornecedor: x.pc.nomeFornecedor,
       emissao: x.pc.emissao, previsao: x.previsao, fonte: x.fonte, pedida: x.pc.pedida, recebida: x.pc.recebida, saldo: x.pc.saldo,
       emb: x.pc.unPorEmb, situacao: x.atraso > 0 ? `atrasado ${x.atraso} d` : `no prazo (faltam ${dias(h, x.previsao)} d)`,
@@ -123,6 +125,7 @@ export const situacaoItem = definirFerramenta({
     ];
     if (a.loja_destino) {
       const dest = loja(a.loja_destino).emp;
+      exigirLojaDoPerfil(ctx, dest);
       const s = await sugerirTransferencias(ctx, {
         lojaDestino: dest, produtos: prods, metaDias: PADROES.metaDias, minimoExposicao: PADROES.minimoExposicao,
         diasExcessoOrigem: PADROES.diasExcessoOrigem, diasMinimosOrigem: PADROES.diasMinimosOrigem, diasParado: PADROES.diasParado,

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { definirFerramenta } from '../../../nucleo/ferramentas.js';
 import {
-  NOME_ETAPA, carregarProdutos, carregarRgPendentes, carregarTransferencias, dias, hoje, loja, parametroLoja, rota, somarDias,
+  NOME_ETAPA, carregarProdutos, carregarRgPendentes, carregarTransferencias, dias, envolveLojaDoPerfil, hoje, loja, parametroLoja, rota,
+  somarDias,
 } from '../comum.js';
 import { PADROES } from '../motor.js';
 
@@ -30,10 +31,10 @@ export const pedidosTransferenciaAbertos = definirFerramenta({
     const h = hoje();
     const desde = somarDias(h, -a.desde_dias);
     const itens = (await carregarTransferencias(ctx, desde, { abertos: true }))
-      .filter((t) => (a.incluir_pedido_cliente || t.tipo === 'R')
+      .filter((t) => envolveLojaDoPerfil(ctx, t.orig, t.dest) && (a.incluir_pedido_cliente || t.tipo === 'R')
         && (!a.loja_destino || t.dest === a.loja_destino) && (!a.origem || t.orig === a.origem));
     const rgs = (await carregarRgPendentes(ctx, desde))
-      .filter((r) => (!a.loja_destino || r.dest === a.loja_destino) && (!a.origem || r.orig === a.origem));
+      .filter((r) => envolveLojaDoPerfil(ctx, r.orig, r.dest) && (!a.loja_destino || r.dest === a.loja_destino) && (!a.origem || r.orig === a.origem));
     const info = await carregarProdutos(ctx, [...itens.map((t) => t.prod), ...rgs.map((r) => r.prod), 0]);
 
     const chave = (prod: number, dest: number | null) => `${prod}-${dest}`;

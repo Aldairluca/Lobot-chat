@@ -7,6 +7,7 @@ import { ehAdmin, usuarioParaTestar } from '@/lib/perfis';
 import { proximasLigadas } from '@/lib/proximas-servidor';
 import { contarUso, lerSkill, podeUsar } from '@/lib/skills';
 import { grupoDoUsuario } from '@/lib/sugestoes';
+import { atualizarTitulo } from '@/lib/titulos';
 import { supabaseServidor } from '@/lib/supabase-server';
 
 export const runtime = 'nodejs';
@@ -79,6 +80,11 @@ export async function POST(req: Request) {
   // Guarda a pergunta e a resposta (inclusive erro) sempre no nome de quem perguntou (no teste, o admin).
   try {
     conversaId = salvarTroca(user.email, conversaId, mensagens[mensagens.length - 1].texto, resposta, prefixo);
+    // Título automático pelo assunto, em segundo plano (não atrasa a resposta).
+    if (!resposta.erro) {
+      const id = conversaId;
+      atualizarTitulo(id).catch((e) => console.error('[lobot-chat] título automático:', e instanceof Error ? e.message : String(e)));
+    }
   } catch (e) {
     console.error('[lobot-chat] não salvei a conversa:', e instanceof Error ? e.message : String(e));
   }

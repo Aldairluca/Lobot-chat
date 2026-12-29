@@ -131,6 +131,15 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
   }
 }
 
+/** Troca o título (título automático). Não mexe em atualizada_em: a conversa não sobe na lista por isso. */
+export function definirTitulo(id: string, titulo: string): void {
+  const t = titulo.replace(/\s+/g, ' ').trim();
+  if (!t) return;
+  banco()
+    .prepare('UPDATE conversas SET titulo = ? WHERE id = ?')
+    .run(t.length > TITULO_MAX ? `${t.slice(0, TITULO_MAX - 1)}…` : t, id);
+}
+
 export function apagarConversa(id: string): void {
   banco().prepare('DELETE FROM conversas WHERE id = ?').run(id);
 }

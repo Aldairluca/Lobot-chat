@@ -200,6 +200,12 @@ O que cada pessoa já viu fica na tabela `lobot_tour` do SQLite (`tour_versao_vi
 quem viu não vê de novo, nem em outro computador. Para todo mundo ver de novo, suba `TOUR_VERSAO` em `lib/tour.ts`.
 O "?" no topo do chat mostra o tour outra vez, e o admin tem **Resetar tour** em cada usuário da tela Usuários.
 
+## Título automático
+O título de cada conversa no histórico é um tópico curto que a IA tira da conversa ("Faturamento da Manoa em
+dezembro"), no lugar da primeira pergunta. É refeito na 1ª, 3ª e 6ª pergunta, em segundo plano, depois que a resposta
+já foi entregue (`lib/titulos.ts`); se der erro, o título fica como estava. Usa `CLAUDE_MODEL_TITULO` do `.env.local`,
+ou o `CLAUDE_MODEL`.
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

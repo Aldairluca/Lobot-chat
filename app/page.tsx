@@ -167,6 +167,8 @@ export default function Chat() {
       if (d.conversaId) {
         setConversaId(d.conversaId);
         carregarConversas();
+        // O título automático fica pronto alguns segundos depois da resposta.
+        setTimeout(carregarConversas, 6000);
       }
       setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas, fontes: d.fontes }]);
     } catch {

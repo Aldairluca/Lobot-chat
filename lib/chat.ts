@@ -10,6 +10,8 @@ import { chamarFerramenta, sessoesDoUsuario } from './lobot';
 import { instrucaoProximas, MIN_RESPOSTAS_RELATORIO, separarProximas } from './proximas';
 
 const MAX_RODADAS = 10;
+/** Skill (vários passos numa resposta): mais rodadas de consulta. */
+const MAX_RODADAS_ROTINA = 16;
 export const MAX_MENSAGENS = 30;
 export const MAX_TEXTO = 8000;
 const MAX_RESULTADO = 60000;
@@ -21,6 +23,21 @@ export interface Mensagem {
 
 function hojeManaus(): string {
   return new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Manaus', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Formato de uma skill: todos os passos numa resposta, cada um curto e com título. */
+function formatoRotina(comChips: boolean): string {
+  return [
+    '',
+    '=== Formato da resposta: SKILL (a pergunta é um roteiro de passos numerados; as restrições do perfil continuam valendo) ===',
+    '- Faça TODOS os passos, na ordem, consultando as ferramentas que precisar. Se um passo não puder ser feito (sem acesso,',
+    '  sem ferramenta), diga isso em uma linha naquele passo e siga para o próximo.',
+    '- Para cada passo: um título curto (### 1. …), a conclusão em até 2 frases e no máximo uma tabela de até 10 linhas.',
+    '- Termine com "### Resumo": 2 ou 3 frases com o principal da análise.',
+    comChips ? '- Não ofereça mais coisa no fim: as sugestões vão no bloco <proximas>.' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** Vai no fim do prompt (depois das instruções dos módulos) para pesar mais: respostas curtas. */
@@ -73,6 +90,8 @@ export interface OpcoesResposta {
   proximas: boolean;
   /** Respostas com dados que a conversa já tinha (para o chip "Montar relatório disso"). */
   respostasComDadosAntes: number;
+  /** A pergunta é uma skill (roteiro de vários passos). */
+  rotina?: boolean;
 }
 
 /**
@@ -81,8 +100,8 @@ export interface OpcoesResposta {
  */
 export async function responder(email: string, mensagens: Mensagem[], o: OpcoesResposta): Promise<MensagemSalva> {
   const podeRelatorio = o.respostasComDadosAntes + 1 >= MIN_RESPOSTAS_RELATORIO;
-  const extra = formato(o.proximas) + (o.proximas ? '\n' + instrucaoProximas(podeRelatorio) : '');
-  const r = await responderBruto(email, mensagens, extra);
+  const extra = (o.rotina ? formatoRotina(o.proximas) : formato(o.proximas)) + (o.proximas ? '\n' + instrucaoProximas(podeRelatorio) : '');
+  const r = await responderBruto(email, mensagens, extra, o.rotina ? { rodadas: MAX_RODADAS_ROTINA, tokens: 8000 } : undefined);
   if (r.erro) return r;
   const comDados = !!r.ferramentas?.length;
   const sep = separarProximas(r.texto, {
@@ -98,7 +117,12 @@ export async function responder(email: string, mensagens: Mensagem[], o: OpcoesR
 }
 
 /** Conversa com o Claude, chamando as ferramentas do Lobot, até sair a resposta. */
-async function responderBruto(email: string, mensagens: Mensagem[], extra: string): Promise<MensagemSalva> {
+async function responderBruto(
+  email: string,
+  mensagens: Mensagem[],
+  extra: string,
+  limites: { rodadas: number; tokens: number } = { rodadas: MAX_RODADAS, tokens: 4096 },
+): Promise<MensagemSalva> {
   try {
     const sessoes = await sessoesDoUsuario(email);
     const ferramentas: Anthropic.Tool[] = sessoes.flatMap((s) =>
@@ -121,8 +145,8 @@ async function responderBruto(email: string, mensagens: Mensagem[], extra: strin
     let pediuFinal = false;
     const comFontes = () => (fontes.length ? { fontes } : {});
 
-    for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
-      const resp = await anthropic.messages.create({ model: modelo, max_tokens: 4096, system, tools: ferramentas, messages: historico });
+    for (let rodada = 0; rodada < limites.rodadas; rodada++) {
+      const resp = await anthropic.messages.create({ model: modelo, max_tokens: limites.tokens, system, tools: ferramentas, messages: historico });
 
       if (resp.stop_reason !== 'tool_use') {
         const texto = resp.content

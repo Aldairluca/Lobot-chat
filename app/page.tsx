@@ -6,6 +6,8 @@ import { emojiDo, nomeDoGrupo, placeholderDe } from '@/lib/grupos';
 import { CHIP_RELATORIO } from '@/lib/proximas';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
+import { BotaoMicrofone } from './microfone';
+import { MinhasSkills } from './skills';
 import { BotaoTema } from './tema';
 import { Tour } from './tour';
 
@@ -33,6 +35,16 @@ export default function Chat() {
   const [listaAberta, setListaAberta] = useState(false);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
+  const [erroVoz, setErroVoz] = useState<string | null>(null);
+  const [skillSalva, setSkillSalva] = useState(false);
+
+  // Volta da tela de nova skill (/?skills=1): avisa que salvou.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has('skills')) return;
+    setSkillSalva(true);
+    window.history.replaceState(null, '', '/');
+  }, []);
   const fim = useRef<HTMLDivElement>(null);
   /** Tour guiado: aberto agora? O servidor diz se a pessoa ainda não viu a versão atual. */
   const [tourAberto, setTourAberto] = useState(false);
@@ -129,7 +141,7 @@ export default function Chat() {
     carregarConversas();
   }
 
-  async function enviar(pergunta: string, grupo: string | null = comoGrupo) {
+  async function enviar(pergunta: string, grupo: string | null = comoGrupo, skillId: string | null = null) {
     const p = pergunta.trim();
     if (!p || pensando) return;
     const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
@@ -143,6 +155,7 @@ export default function Chat() {
         body: JSON.stringify({
           conversaId,
           ...(grupo ? { comoGrupo: grupo } : {}),
+          ...(skillId ? { skillId } : {}),
           mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
         }),
       });
@@ -362,9 +375,38 @@ export default function Chat() {
                       ))}
                 </div>
               )}
+              {skillSalva && (
+                <p className="mx-auto mt-6 flex max-w-3xl items-center justify-between gap-2 rounded-lg bg-green-50 px-4 py-2 text-left text-sm text-green-800 dark:bg-green-950 dark:text-green-300">
+                  <span>Skill salva. Ela aparece em &quot;Minhas skills&quot;, aqui embaixo.</span>
+                  <button onClick={() => setSkillSalva(false)} aria-label="Fechar aviso">
+                    ✕
+                  </button>
+                </p>
+              )}
+              {!comoGrupo && (
+                <MinhasSkills
+                  desabilitado={pensando}
+                  onRodar={(texto, id) => {
+                    if (tourAberto) fecharTour();
+                    setSkillSalva(false);
+                    enviar(texto, null, id);
+                  }}
+                />
+              )}
             </div>
           )}
 
+          {podeRelatorio && conversaId && (
+            <div className="flex justify-end">
+              <Link
+                href={`/skills/nova?conversa=${encodeURIComponent(conversaId)}`}
+                title="Guardar esta conversa como skill, para repetir com outro período ou outra loja"
+                className="rounded-lg border border-zinc-200 px-3 py-1 text-sm text-zinc-600 hover:border-lobato dark:border-zinc-700 dark:text-zinc-300"
+              >
+                ⚡ Gerar skill
+              </Link>
+            </div>
+          )}
           <ListaMensagens mensagens={mensagens} onProxima={pensando ? undefined : usarProxima} />
 
           {pensando && <div className="my-4 animate-pulse px-2 text-sm text-zinc-500 dark:text-zinc-400">{especialista ? `${especialista} está analisando…` : 'Analisando…'}</div>}
@@ -379,6 +421,14 @@ export default function Chat() {
         }}
         className="border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
       >
+        {erroVoz && (
+          <p className="mx-auto mb-2 flex max-w-4xl items-start justify-between gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            <span>{erroVoz}</span>
+            <button type="button" onClick={() => setErroVoz(null)} aria-label="Fechar aviso" className="shrink-0">
+              ✕
+            </button>
+          </p>
+        )}
         <div className="mx-auto flex max-w-4xl gap-2">
           <textarea
             ref={campo}
@@ -397,6 +447,15 @@ export default function Chat() {
             rows={1}
             placeholder="Escreva sua pergunta…"
             className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 text-base outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
+          />
+          <BotaoMicrofone
+            texto={texto}
+            desabilitado={pensando}
+            onErro={setErroVoz}
+            onTexto={(t) => {
+              if (tourAberto) fecharTour();
+              setTexto(t);
+            }}
           />
           <button
             type="submit"

@@ -253,6 +253,17 @@ export function modulosDe(email: string): string[] | null {
   }
 }
 
+/** Lojas do perfil do usuário (vazio se ele não está em nenhum perfil ou o arquivo não pôde ser lido). */
+export function lojasDe(email: string): number[] {
+  try {
+    const e = email.trim().toLowerCase();
+    const item = itens(abrir()).find((i) => (usuariosDe(i)?.items ?? []).some((u) => (textoDe(u) ?? '').toLowerCase() === e));
+    return item ? completoDe(item).lojas : [];
+  } catch {
+    return [];
+  }
+}
+
 export function ehAdmin(email: string): boolean {
   try {
     return perfilDe(email) === PERFIL_ADMIN;

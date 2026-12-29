@@ -78,6 +78,22 @@ export function banco(): DatabaseSync {
       ativo INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS lobot_skills (
+      id TEXT PRIMARY KEY,
+      dono TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      descricao TEXT NOT NULL DEFAULT '',
+      passos TEXT NOT NULL,
+      usa_periodo INTEGER NOT NULL DEFAULT 0,
+      usa_lojas INTEGER NOT NULL DEFAULT 0,
+      publicado_para TEXT,
+      conversa_origem TEXT,
+      usos INTEGER NOT NULL DEFAULT 0,
+      criada_em TEXT NOT NULL,
+      atualizada_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS skills_dono ON lobot_skills (dono, atualizada_em DESC);
+    CREATE INDEX IF NOT EXISTS skills_publicado ON lobot_skills (publicado_para);
     CREATE TABLE IF NOT EXISTS lobot_tour (
       usuario TEXT PRIMARY KEY,
       tour_versao_vista INTEGER,

@@ -5,6 +5,7 @@ import { semSql } from '@/lib/fontes';
 import { nomeDoGrupo } from '@/lib/grupos';
 import { ehAdmin, usuarioParaTestar } from '@/lib/perfis';
 import { proximasLigadas } from '@/lib/proximas-servidor';
+import { contarUso, lerSkill, podeUsar } from '@/lib/skills';
 import { grupoDoUsuario } from '@/lib/sugestoes';
 import { supabaseServidor } from '@/lib/supabase-server';
 
@@ -23,8 +24,11 @@ export async function POST(req: Request) {
   let conversaId: string | null = null;
   // Botão "Testar" das sugestões (só admin): responde com as travas de um perfil daquele grupo.
   let comoGrupo: string | null = null;
+  // Skill rodada a partir da tela inicial: a mensagem já vem montada; aqui só liga o modo de vários passos.
+  let skillId: string | null = null;
   try {
     const corpo = await req.json();
+    if (typeof corpo?.skillId === 'string' && corpo.skillId) skillId = corpo.skillId;
     if (typeof corpo?.comoGrupo === 'string' && corpo.comoGrupo) comoGrupo = corpo.comoGrupo;
     if (typeof corpo?.conversaId === 'string' && corpo.conversaId) conversaId = corpo.conversaId;
     mensagens = (Array.isArray(corpo?.mensagens) ? corpo.mensagens : [])
@@ -62,9 +66,14 @@ export async function POST(req: Request) {
   if (conversaId && donoDa(conversaId) === user.email.toLowerCase()) {
     respostasComDadosAntes = lerConversa(conversaId)?.mensagens.filter((m) => m.papel === 'lobot' && !m.erro && m.ferramentas?.length).length ?? 0;
   }
+  // A skill só vale (modo de vários passos e contagem de uso) se a pessoa pode usá-la.
+  const skill = skillId ? lerSkill(skillId) : null;
+  const rotina = !!skill && podeUsar(skill, user.email, grupoDoUsuario(user.email), ehAdmin(user.email));
+  if (rotina) contarUso(skill!.id);
   const resposta = await responder(usuarioLobot, mensagens, {
     proximas: grupo ? proximasLigadas(grupo) : false,
     respostasComDadosAntes,
+    rotina,
   });
 
   // Guarda a pergunta e a resposta (inclusive erro) sempre no nome de quem perguntou (no teste, o admin).

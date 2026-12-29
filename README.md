@@ -169,6 +169,27 @@ Nomes das origens e dos filtros ficam em `lib/fontes.ts`. As fontes ficam na col
 (voltam ao reabrir a conversa); o Montar relatório não leva as fontes. A IA recebe o
 "Recorte consultado" na frente de cada resultado, para citar o período e as lojas certos.
 
+## Skills
+Numa conversa com respostas com dados aparece "⚡ Gerar skill": a IA lê as perguntas, as respostas e as consultas e
+monta um roteiro reutilizável (nome, descrição e passos), trocando o período e as lojas fixos por `{período}` e
+`{lojas}` (`lib/skills-gerar.ts`; sem a chave da API, os passos são as próprias perguntas). A pessoa revisa em
+`/skills/nova` e salva. Na tela inicial, "Minhas skills" lista as dela e as publicadas para o especialista dela;
+ao rodar, ela escolhe o período (com datas de Manaus) e as lojas do perfil, e a skill vira a primeira mensagem de uma
+conversa nova, respondida com uma seção por passo (mais rodadas de consulta e de texto).
+
+Ficam na tabela `lobot_skills` do SQLite. Cada pessoa vê, edita e apaga só as suas (máx. 50); na aba **Skills** da
+tela Especialistas o admin vê todas, com o dono e os usos, e publica uma skill para um especialista inteiro. A skill
+entra como mensagem do usuário e roda com o perfil de quem usa: não libera nenhum dado a mais.
+
+## Microfone
+O botão 🎤 ao lado do campo transforma a fala em texto com o reconhecimento de voz do próprio navegador (Web Speech
+API, pt-BR; `app/microfone.tsx`). O texto vai para o campo para a pessoa conferir e enviar; nunca envia sozinho. No
+Chrome/Edge o áudio é transcrito pelo Google e no Safari pela Apple (dados do CISS não vão junto); o Firefox não tem.
+
+O navegador só libera o microfone em site seguro (HTTPS ou `localhost`). Pelo endereço `http://172.29.0.150:3065`
+o botão nem aparece; por enquanto, teste abrindo `http://localhost:3065` no próprio servidor. Para todo mundo usar,
+o chat precisa de HTTPS (ex.: `tailscale serve`, ou um proxy com certificado interno).
+
 ## Tour guiado
 No primeiro acesso aparecem 4 balões (campo de pergunta, Montar relatório, histórico e uma dica final), meio
 segundo depois de a tela inicial carregar. Dá para pular a qualquer momento, e clicar num card ou começar a digitar

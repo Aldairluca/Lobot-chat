@@ -77,7 +77,7 @@ export async function POST(req: Request) {
   if (rotina) contarUso(skill!.id);
   if (pedidoId) abrirPedido(pedidoId, user.email);
   let resposta;
-  let acrescimos: { usados: string[]; naoUsados: string[] } = { usados: [], naoUsados: [] };
+  let acrescimos: { usados: string[]; naoUsados: string[]; parado: boolean } = { usados: [], naoUsados: [], parado: false };
   try {
     resposta = await responder(usuarioLobot, mensagens, {
       proximas: grupo ? proximasLigadas(grupo) : false,
@@ -88,6 +88,8 @@ export async function POST(req: Request) {
   } finally {
     if (pedidoId) acrescimos = fecharPedido(pedidoId);
   }
+  // A pessoa parou a análise: nada é salvo (a pergunta volta para o campo dela).
+  if (acrescimos.parado) return NextResponse.json({ parado: true, conversaId });
   // A pergunta guardada leva junto o que entrou na análise ("+ …"); o que chegou tarde volta para o campo.
   const pergunta = [mensagens[mensagens.length - 1].texto, ...acrescimos.usados.map((a) => `+ ${a}`)].join('\n\n');
 

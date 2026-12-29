@@ -215,6 +215,10 @@ Enquanto o Lobot está analisando, o campo continua aberto: o que a pessoa escre
 - Na conversa salva, os acréscimos usados aparecem na pergunta com `+` na frente.
 - Se o acréscimo chegou tarde demais (a resposta já tinha terminado), ele volta para o campo com um aviso, para mandar como nova pergunta.
 
+### Parar
+
+O botão **Parar** aparece ao lado de Acrescentar enquanto o Lobot pensa. A chamada à IA é cancelada na hora e nenhuma consulta nova começa (uma consulta ao CISS que já esteja rodando termina, mas o resultado é descartado). Nada é salvo na conversa, e a pergunta volta para o campo, com os acréscimos, para ajustar e enviar de novo. Se a resposta já estava pronta, ela aparece normalmente.
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

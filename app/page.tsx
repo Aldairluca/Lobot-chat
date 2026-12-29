@@ -43,6 +43,10 @@ export default function Chat() {
   const [avisoCampo, setAvisoCampo] = useState<string | null>(null);
   /** Pedido em análise: o que a pessoa acrescentar enquanto o Lobot pensa vai para ele. */
   const pedidoAtual = useRef<string | null>(null);
+  // Parar a análise: cancela a espera da resposta e devolve a pergunta ao campo.
+  const controleEnvio = useRef<AbortController | null>(null);
+  const devolverAoCampo = useRef<string | null>(null);
+  const [parando, setParando] = useState(false);
   const [acrescentando, setAcrescentando] = useState(false);
   /** Muda a cada envio: o microfone para de ouvir (a fala não volta para o campo já limpo). */
   const [envios, setEnvios] = useState(0);
@@ -157,6 +161,9 @@ export default function Chat() {
     const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
     const pedidoId = novoId();
     pedidoAtual.current = pedidoId;
+    const controle = new AbortController();
+    controleEnvio.current = controle;
+    devolverAoCampo.current = null;
     setMensagens(novas);
     setTexto('');
     setAvisoCampo(null);
@@ -173,12 +180,17 @@ export default function Chat() {
           pedidoId,
           mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
         }),
+        signal: controle.signal,
       });
       if (r.status === 401) {
         router.replace('/login');
         return;
       }
       const d = await r.json();
+      if (d.parado) {
+        voltarPerguntaAoCampo(p);
+        return;
+      }
       if (d.conversaId) {
         setConversaId(d.conversaId);
         carregarConversas();
@@ -194,10 +206,48 @@ export default function Chat() {
         setAvisoCampo('O que você acrescentou chegou quando a resposta já estava pronta. Está no campo: envie como nova pergunta.');
       }
     } catch {
-      setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
+      if (controle.signal.aborted) voltarPerguntaAoCampo(p);
+      else setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
     } finally {
       pedidoAtual.current = null;
+      controleEnvio.current = null;
       setPensando(false);
+    }
+
+    /** Análise parada: tira a pergunta da conversa (nada foi salvo) e devolve o texto ao campo para ajustar. */
+    function voltarPerguntaAoCampo(original: string) {
+      const volta = devolverAoCampo.current ?? original;
+      setMensagens(mensagens);
+      setTexto((t) => [volta, t.trim()].filter(Boolean).join('\n'));
+      setAvisoCampo('Análise parada. A pergunta voltou para o campo: ajuste e envie de novo.');
+    }
+  }
+
+  /** Botão Parar: o servidor para a análise (nada é salvo) e a tela deixa de esperar a resposta. */
+  async function pararAnalise() {
+    const pedidoId = pedidoAtual.current;
+    if (!pedidoId || parando) return;
+    setParando(true);
+    setEnvios((n) => n + 1);
+    try {
+      const r = await fetch('/api/chat/parar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pedidoId }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d.ok) {
+        // A pergunta como está na tela (com os acréscimos "+ …").
+        const i = mensagens.map((m) => m.papel).lastIndexOf('usuario');
+        devolverAoCampo.current = i >= 0 ? mensagens[i].texto : null;
+        controleEnvio.current?.abort();
+      } else {
+        setAvisoCampo('A resposta já estava pronta: ela aparece em instantes.');
+      }
+    } catch {
+      setAvisoCampo('Não consegui parar agora. Tente de novo.');
+    } finally {
+      setParando(false);
     }
   }
 
@@ -525,6 +575,17 @@ export default function Chat() {
           >
             {pensando ? 'Acrescentar' : 'Enviar'}
           </button>
+          {pensando && (
+            <button
+              type="button"
+              onClick={pararAnalise}
+              disabled={parando}
+              title="Parar a análise. A pergunta volta para o campo e nada é salvo."
+              className="rounded-xl border border-zinc-300 px-4 text-base font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {parando ? 'Parando…' : 'Parar'}
+            </button>
+          )}
         </div>
       </form>
       </div>

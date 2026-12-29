@@ -4,7 +4,7 @@
  */
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { retirar, temPendentes, textoAcrescimos } from './acrescimos';
+import { foiParado, retirar, sinalDo, temPendentes, textoAcrescimos } from './acrescimos';
 import type { MensagemSalva } from './conversas';
 import { recorteParaModelo, SEM_FONTE, type Fonte } from './fontes';
 import { chamarFerramenta, sessoesDoUsuario } from './lobot';
@@ -150,7 +150,12 @@ async function responderBruto(
     const comFontes = () => (fontes.length ? { fontes } : {});
 
     for (let rodada = 0; rodada < limites.rodadas; rodada++) {
-      const resp = await anthropic.messages.create({ model: modelo, max_tokens: limites.tokens, system, tools: ferramentas, messages: historico });
+      // A pessoa clicou em Parar: não começa outra rodada (a rota descarta a resposta).
+      if (foiParado(pedido)) return { papel: 'lobot', texto: 'Análise interrompida.', erro: true };
+      const resp = await anthropic.messages.create(
+        { model: modelo, max_tokens: limites.tokens, system, tools: ferramentas, messages: historico },
+        { signal: sinalDo(pedido) },
+      );
 
       if (resp.stop_reason !== 'tool_use') {
         const texto = resp.content

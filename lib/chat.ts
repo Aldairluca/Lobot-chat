@@ -4,6 +4,7 @@
  */
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
+import { retirar, temPendentes, textoAcrescimos } from './acrescimos';
 import type { MensagemSalva } from './conversas';
 import { recorteParaModelo, SEM_FONTE, type Fonte } from './fontes';
 import { chamarFerramenta, sessoesDoUsuario } from './lobot';
@@ -92,6 +93,8 @@ export interface OpcoesResposta {
   respostasComDadosAntes: number;
   /** A pergunta é uma skill (roteiro de vários passos). */
   rotina?: boolean;
+  /** Id do pedido: o que a pessoa acrescentar enquanto o Lobot pensa entra na análise (lib/acrescimos.ts). */
+  pedido?: string;
 }
 
 /**
@@ -101,7 +104,7 @@ export interface OpcoesResposta {
 export async function responder(email: string, mensagens: Mensagem[], o: OpcoesResposta): Promise<MensagemSalva> {
   const podeRelatorio = o.respostasComDadosAntes + 1 >= MIN_RESPOSTAS_RELATORIO;
   const extra = (o.rotina ? formatoRotina(o.proximas) : formato(o.proximas)) + (o.proximas ? '\n' + instrucaoProximas(podeRelatorio) : '');
-  const r = await responderBruto(email, mensagens, extra, o.rotina ? { rodadas: MAX_RODADAS_ROTINA, tokens: 8000 } : undefined);
+  const r = await responderBruto(email, mensagens, extra, o.rotina ? { rodadas: MAX_RODADAS_ROTINA, tokens: 8000 } : undefined, o.pedido);
   if (r.erro) return r;
   const comDados = !!r.ferramentas?.length;
   const sep = separarProximas(r.texto, {
@@ -122,6 +125,7 @@ async function responderBruto(
   mensagens: Mensagem[],
   extra: string,
   limites: { rodadas: number; tokens: number } = { rodadas: MAX_RODADAS, tokens: 4096 },
+  pedido?: string,
 ): Promise<MensagemSalva> {
   try {
     const sessoes = await sessoesDoUsuario(email);
@@ -156,22 +160,29 @@ async function responderBruto(
           .trim();
         // Às vezes o modelo encerra sem texto (ou é cortado no limite) depois de consultar: pede uma vez a resposta
         // final com o que já foi consultado, em vez de mostrar "não consegui".
+        // A pessoa acrescentou algo enquanto a resposta era escrita: refaz a resposta final com isso (se ainda há rodada).
+        if (texto && resp.stop_reason !== 'max_tokens' && temPendentes(pedido) && rodada < limites.rodadas - 1) {
+          historico.push({ role: 'assistant', content: resp.content });
+          historico.push({ role: 'user', content: textoAcrescimos(retirar(pedido), true) });
+          continue;
+        }
         if ((!texto || resp.stop_reason === 'max_tokens') && !pediuFinal) {
           pediuFinal = true;
           console.error(`[lobot-chat] resposta ${texto ? 'cortada' : 'vazia'} (stop_reason=${resp.stop_reason}); pedindo a resposta final`);
-          const pedido = texto
+          const notas = retirar(pedido);
+          const pedidoFinal = (notas.length ? textoAcrescimos(notas, false) + '\n\n' : '') + (texto
             ? 'Sua resposta foi cortada. Reescreva a resposta final inteira, mais curta.'
             : 'Escreva agora a resposta final ao usuário, curta, com base nos resultados das ferramentas acima. Se elas '
-              + 'não respondem à pergunta, diga em uma frase o que faltou e o que você consegue mostrar.';
+              + 'não respondem à pergunta, diga em uma frase o que faltou e o que você consegue mostrar.');
           const ultima = historico[historico.length - 1];
           if (resp.content.length) {
             historico.push({ role: 'assistant', content: resp.content });
-            historico.push({ role: 'user', content: pedido });
+            historico.push({ role: 'user', content: pedidoFinal });
           } else if (ultima?.role === 'user' && Array.isArray(ultima.content)) {
             // Resposta sem nenhum bloco: o pedido vai junto dos resultados das ferramentas (mantém a alternância).
-            ultima.content.push({ type: 'text', text: pedido });
+            ultima.content.push({ type: 'text', text: pedidoFinal });
           } else if (ultima?.role === 'user' && typeof ultima.content === 'string') {
-            ultima.content = `${ultima.content}\n\n${pedido}`;
+            ultima.content = `${ultima.content}\n\n${pedidoFinal}`;
           }
           continue;
         }
@@ -198,7 +209,12 @@ async function responderBruto(
         const conteudo = fonte ? `${recorteParaModelo(fonte)}\n\n${r.texto}` : r.texto;
         resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: conteudo.slice(0, MAX_RESULTADO), is_error: r.erro });
       }
-      historico.push({ role: 'user', content: resultados });
+      // O que a pessoa acrescentou enquanto as consultas rodavam vai junto dos resultados (depois deles).
+      const notas = retirar(pedido);
+      historico.push({
+        role: 'user',
+        content: notas.length ? [...resultados, { type: 'text', text: textoAcrescimos(notas, false) }] : resultados,
+      });
     }
     return { papel: 'lobot', texto: 'A pergunta precisou de consultas demais. Tente dividir em partes menores.', ferramentas: usadas, ...comFontes() };
   } catch (e) {

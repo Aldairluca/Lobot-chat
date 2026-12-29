@@ -206,6 +206,15 @@ dezembro"), no lugar da primeira pergunta. É refeito na 1ª, 3ª e 6ª pergunta
 já foi entregue (`lib/titulos.ts`); se der erro, o título fica como estava. Usa `CLAUDE_MODEL_TITULO` do `.env.local`,
 ou o `CLAUDE_MODEL`.
 
+## Acrescentar enquanto pensa
+
+Enquanto o Lobot está analisando, o campo continua aberto: o que a pessoa escrever (botão **Acrescentar** ou Enter) entra na análise em andamento, na próxima rodada de consultas ou antes da resposta final. Se a resposta já tinha ficado pronta, ela é refeita levando a informação em conta.
+
+- No máximo 3 acréscimos por pergunta, de até 1000 caracteres cada.
+- Cada pedido só aceita acréscimos de quem o fez. Os acréscimos ficam na memória do processo do chat enquanto a resposta é gerada e somem quando ela termina (vale até 10 min).
+- Na conversa salva, os acréscimos usados aparecem na pergunta com `+` na frente.
+- Se o acréscimo chegou tarde demais (a resposta já tinha terminado), ele volta para o campo com um aviso, para mandar como nova pergunta.
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

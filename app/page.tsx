@@ -18,6 +18,11 @@ interface Sugestao {
   icone: string | null;
 }
 
+/** Id do pedido (crypto.randomUUID só existe em HTTPS; pelo IP o chat é http). */
+function novoId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export default function Chat() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -35,7 +40,12 @@ export default function Chat() {
   const [listaAberta, setListaAberta] = useState(false);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
-  const [erroVoz, setErroVoz] = useState<string | null>(null);
+  const [avisoCampo, setAvisoCampo] = useState<string | null>(null);
+  /** Pedido em análise: o que a pessoa acrescentar enquanto o Lobot pensa vai para ele. */
+  const pedidoAtual = useRef<string | null>(null);
+  const [acrescentando, setAcrescentando] = useState(false);
+  /** Muda a cada envio: o microfone para de ouvir (a fala não volta para o campo já limpo). */
+  const [envios, setEnvios] = useState(0);
   const [skillSalva, setSkillSalva] = useState(false);
 
   // Volta da tela de nova skill (/?skills=1): avisa que salvou.
@@ -145,8 +155,12 @@ export default function Chat() {
     const p = pergunta.trim();
     if (!p || pensando) return;
     const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
+    const pedidoId = novoId();
+    pedidoAtual.current = pedidoId;
     setMensagens(novas);
     setTexto('');
+    setAvisoCampo(null);
+    setEnvios((n) => n + 1);
     setPensando(true);
     try {
       const r = await fetch('/api/chat', {
@@ -156,6 +170,7 @@ export default function Chat() {
           conversaId,
           ...(grupo ? { comoGrupo: grupo } : {}),
           ...(skillId ? { skillId } : {}),
+          pedidoId,
           mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
         }),
       });
@@ -170,11 +185,52 @@ export default function Chat() {
         // O título automático fica pronto alguns segundos depois da resposta.
         setTimeout(carregarConversas, 6000);
       }
-      setMensagens([...novas, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas, fontes: d.fontes }]);
+      // A pergunta volta do servidor com o que entrou na análise ("+ …").
+      const pergunta: Mensagem = { papel: 'usuario', texto: typeof d.pergunta === 'string' && d.pergunta ? d.pergunta : p };
+      setMensagens([...mensagens, pergunta, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas, fontes: d.fontes }]);
+      const tarde: string[] = Array.isArray(d.naoUsados) ? d.naoUsados : [];
+      if (tarde.length) {
+        setTexto((t) => [t.trim(), ...tarde].filter(Boolean).join(' '));
+        setAvisoCampo('O que você acrescentou chegou quando a resposta já estava pronta. Está no campo: envie como nova pergunta.');
+      }
     } catch {
       setMensagens([...novas, { papel: 'lobot', texto: 'Não consegui falar com o servidor. Tente de novo.', erro: true }]);
     } finally {
+      pedidoAtual.current = null;
       setPensando(false);
+    }
+  }
+
+  /** Enquanto o Lobot pensa: manda a informação para a análise em andamento e mostra junto da pergunta. */
+  async function acrescentarInfo(info: string) {
+    const t = info.trim();
+    const pedidoId = pedidoAtual.current;
+    if (!t || !pedidoId || acrescentando) return;
+    setAcrescentando(true);
+    setEnvios((n) => n + 1);
+    try {
+      const r = await fetch('/api/chat/acrescentar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pedidoId, texto: t }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d.ok) {
+        setTexto('');
+        setAvisoCampo(null);
+        setMensagens((ms) => {
+          const i = ms.map((m) => m.papel).lastIndexOf('usuario');
+          return i < 0 ? ms : ms.map((m, j) => (j === i ? { ...m, texto: `${m.texto}\n\n+ ${t}` } : m));
+        });
+      } else if (d.motivo === 'limite') {
+        setAvisoCampo(`Dá para acrescentar até ${d.max ?? 3} informações por pergunta. Envie o resto quando a resposta chegar.`);
+      } else {
+        setAvisoCampo('A resposta já está saindo. Envie isso como nova pergunta quando ela chegar.');
+      }
+    } catch {
+      setAvisoCampo('Não consegui acrescentar agora. Envie como nova pergunta quando a resposta chegar.');
+    } finally {
+      setAcrescentando(false);
     }
   }
 
@@ -419,14 +475,15 @@ export default function Chat() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          enviar(texto);
+          if (pensando) acrescentarInfo(texto);
+          else enviar(texto);
         }}
         className="border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
       >
-        {erroVoz && (
+        {avisoCampo && (
           <p className="mx-auto mb-2 flex max-w-4xl items-start justify-between gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-            <span>{erroVoz}</span>
-            <button type="button" onClick={() => setErroVoz(null)} aria-label="Fechar aviso" className="shrink-0">
+            <span>{avisoCampo}</span>
+            <button type="button" onClick={() => setAvisoCampo(null)} aria-label="Fechar aviso" className="shrink-0">
               ✕
             </button>
           </p>
@@ -443,17 +500,18 @@ export default function Chat() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                enviar(texto);
+                if (pensando) acrescentarInfo(texto);
+                else enviar(texto);
               }
             }}
             rows={1}
-            placeholder="Escreva sua pergunta…"
+            placeholder={pensando ? 'Acrescente uma informação à análise…' : 'Escreva sua pergunta…'}
             className="flex-1 resize-none rounded-xl border border-zinc-300 px-3 py-2 text-base outline-none focus:border-lobato dark:border-zinc-700 dark:bg-zinc-950 dark:placeholder-zinc-500"
           />
           <BotaoMicrofone
             texto={texto}
-            desabilitado={pensando}
-            onErro={setErroVoz}
+            sinalParar={envios}
+            onErro={setAvisoCampo}
             onTexto={(t) => {
               if (tourAberto) fecharTour();
               setTexto(t);
@@ -461,10 +519,11 @@ export default function Chat() {
           />
           <button
             type="submit"
-            disabled={pensando || !texto.trim()}
+            disabled={!texto.trim() || acrescentando}
+            title={pensando ? 'Acrescentar esta informação à análise em andamento' : undefined}
             className="rounded-xl bg-lobato px-5 text-base font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
           >
-            Enviar
+            {pensando ? 'Acrescentar' : 'Enviar'}
           </button>
         </div>
       </form>

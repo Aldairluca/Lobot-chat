@@ -54,11 +54,14 @@ export function BotaoMicrofone({
   onTexto,
   onErro,
   desabilitado,
+  sinalParar,
 }: {
   texto: string;
   onTexto: (t: string) => void;
   onErro: (msg: string | null) => void;
   desabilitado?: boolean;
+  /** Muda a cada envio: para de ouvir, para a fala não voltar ao campo já limpo. */
+  sinalParar?: number;
 }) {
   const [disponivel, setDisponivel] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
@@ -67,10 +70,13 @@ export function BotaoMicrofone({
   // Só no navegador (no servidor não há window): decide se o botão aparece.
   useEffect(() => setDisponivel(construtor() !== null), []);
   useEffect(() => () => rec.current?.abort(), []);
-  // Pergunta enviada (o chat começou a pensar): para de ouvir, para a fala não voltar ao campo já limpo.
+  // Pergunta enviada ou informação acrescentada: para de ouvir, para a fala não voltar ao campo já limpo.
   useEffect(() => {
     if (desabilitado) rec.current?.abort();
   }, [desabilitado]);
+  useEffect(() => {
+    rec.current?.abort();
+  }, [sinalParar]);
 
   function parar() {
     rec.current?.stop();

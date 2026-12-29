@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { abrirPedido, fecharPedido, idValido } from '@/lib/acrescimos';
 import { MAX_MENSAGENS, MAX_TEXTO, responder, type Mensagem } from '@/lib/chat';
 import { donoDa, lerConversa, salvarTroca } from '@/lib/conversas';
 import { semSql } from '@/lib/fontes';
@@ -27,8 +28,11 @@ export async function POST(req: Request) {
   let comoGrupo: string | null = null;
   // Skill rodada a partir da tela inicial: a mensagem já vem montada; aqui só liga o modo de vários passos.
   let skillId: string | null = null;
+  // Id do pedido, para a pessoa acrescentar informações enquanto o Lobot pensa (/api/chat/acrescentar).
+  let pedidoId: string | null = null;
   try {
     const corpo = await req.json();
+    if (idValido(corpo?.pedidoId)) pedidoId = corpo.pedidoId;
     if (typeof corpo?.skillId === 'string' && corpo.skillId) skillId = corpo.skillId;
     if (typeof corpo?.comoGrupo === 'string' && corpo.comoGrupo) comoGrupo = corpo.comoGrupo;
     if (typeof corpo?.conversaId === 'string' && corpo.conversaId) conversaId = corpo.conversaId;
@@ -71,15 +75,25 @@ export async function POST(req: Request) {
   const skill = skillId ? lerSkill(skillId) : null;
   const rotina = !!skill && podeUsar(skill, user.email, grupoDoUsuario(user.email), ehAdmin(user.email));
   if (rotina) contarUso(skill!.id);
-  const resposta = await responder(usuarioLobot, mensagens, {
-    proximas: grupo ? proximasLigadas(grupo) : false,
-    respostasComDadosAntes,
-    rotina,
-  });
+  if (pedidoId) abrirPedido(pedidoId, user.email);
+  let resposta;
+  let acrescimos: { usados: string[]; naoUsados: string[] } = { usados: [], naoUsados: [] };
+  try {
+    resposta = await responder(usuarioLobot, mensagens, {
+      proximas: grupo ? proximasLigadas(grupo) : false,
+      respostasComDadosAntes,
+      rotina,
+      ...(pedidoId ? { pedido: pedidoId } : {}),
+    });
+  } finally {
+    if (pedidoId) acrescimos = fecharPedido(pedidoId);
+  }
+  // A pergunta guardada leva junto o que entrou na análise ("+ …"); o que chegou tarde volta para o campo.
+  const pergunta = [mensagens[mensagens.length - 1].texto, ...acrescimos.usados.map((a) => `+ ${a}`)].join('\n\n');
 
   // Guarda a pergunta e a resposta (inclusive erro) sempre no nome de quem perguntou (no teste, o admin).
   try {
-    conversaId = salvarTroca(user.email, conversaId, mensagens[mensagens.length - 1].texto, resposta, prefixo);
+    conversaId = salvarTroca(user.email, conversaId, pergunta, resposta, prefixo);
     // Título automático pelo assunto, em segundo plano (não atrasa a resposta).
     if (!resposta.erro) {
       const id = conversaId;
@@ -90,7 +104,7 @@ export async function POST(req: Request) {
   }
 
   return resposta.erro
-    ? NextResponse.json({ erro: resposta.texto, conversaId }, { status: 500 })
+    ? NextResponse.json({ erro: resposta.texto, conversaId, pergunta, naoUsados: acrescimos.naoUsados }, { status: 500 })
     : NextResponse.json({
         texto: resposta.texto,
         ferramentas: resposta.ferramentas,
@@ -98,6 +112,8 @@ export async function POST(req: Request) {
         // SQL e parâmetros brutos só para o admin.
         fontes: (ehAdmin(user.email) ? resposta.fontes : semSql(resposta.fontes)) ?? [],
         conversaId,
+        pergunta,
+        naoUsados: acrescimos.naoUsados,
       });
 }
 

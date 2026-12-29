@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { anexosDe, carregarAnexos } from '@/lib/arquivos';
+import { idArquivoValido, MAX_POR_CONVERSA, MAX_POR_PERGUNTA } from '@/lib/arquivos-texto';
 import { abrirPedido, fecharPedido, idValido } from '@/lib/acrescimos';
 import { MAX_MENSAGENS, MAX_TEXTO, responder, type Mensagem } from '@/lib/chat';
 import { donoDa, lerConversa, salvarTroca } from '@/lib/conversas';
@@ -30,16 +32,22 @@ export async function POST(req: Request) {
   let skillId: string | null = null;
   // Id do pedido, para a pessoa acrescentar informações enquanto o Lobot pensa (/api/chat/acrescentar).
   let pedidoId: string | null = null;
+  // Ids dos anexos de cada pergunta (a nova e as anteriores da conversa): conferidos e lidos do servidor abaixo.
+  let idsAnexos: string[][] = [];
   try {
     const corpo = await req.json();
     if (idValido(corpo?.pedidoId)) pedidoId = corpo.pedidoId;
     if (typeof corpo?.skillId === 'string' && corpo.skillId) skillId = corpo.skillId;
     if (typeof corpo?.comoGrupo === 'string' && corpo.comoGrupo) comoGrupo = corpo.comoGrupo;
     if (typeof corpo?.conversaId === 'string' && corpo.conversaId) conversaId = corpo.conversaId;
-    mensagens = (Array.isArray(corpo?.mensagens) ? corpo.mensagens : [])
-      .filter((m: Mensagem) => (m?.papel === 'usuario' || m?.papel === 'lobot') && typeof m.texto === 'string' && m.texto.trim())
-      .slice(-MAX_MENSAGENS)
-      .map((m: Mensagem) => ({ papel: m.papel, texto: m.texto.slice(0, MAX_TEXTO) }));
+    type Recebida = Mensagem & { arquivos?: unknown };
+    const recebidas: Recebida[] = (Array.isArray(corpo?.mensagens) ? corpo.mensagens : [])
+      .filter((m: Recebida) => (m?.papel === 'usuario' || m?.papel === 'lobot') && typeof m.texto === 'string' && m.texto.trim())
+      .slice(-MAX_MENSAGENS);
+    mensagens = recebidas.map((m) => ({ papel: m.papel, texto: m.texto.slice(0, MAX_TEXTO) }));
+    idsAnexos = recebidas.map((m) =>
+      m.papel === 'usuario' && Array.isArray(m.arquivos) ? [...new Set(m.arquivos.filter(idArquivoValido))].slice(0, MAX_POR_PERGUNTA) : [],
+    );
   } catch {
     return NextResponse.json({ erro: 'Pedido inválido.' }, { status: 400 });
   }
@@ -47,7 +55,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: 'Escreva uma pergunta.' }, { status: 400 });
   }
   // A conversa precisa começar pelo usuário.
-  while (mensagens.length && mensagens[0].papel !== 'usuario') mensagens.shift();
+  while (mensagens.length && mensagens[0].papel !== 'usuario') {
+    mensagens.shift();
+    idsAnexos.shift();
+  }
+  if (new Set(idsAnexos.flat()).size > MAX_POR_CONVERSA) {
+    return NextResponse.json(
+      { erro: `Uma conversa aceita até ${MAX_POR_CONVERSA} arquivos. Comece uma conversa nova para mandar mais.` },
+      { status: 400 },
+    );
+  }
+  // Só os anexos desta pessoa (o id de outra pessoa é ignorado), lidos do servidor.
+  idsAnexos.forEach((ids, i) => {
+    if (ids.length) {
+      const anexos = carregarAnexos(ids, user.email!);
+      if (anexos.length) mensagens[i].anexos = anexos;
+    }
+  });
+  const anexosDaPergunta = anexosDe(idsAnexos[idsAnexos.length - 1] ?? [], user.email);
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ erro: 'ANTHROPIC_API_KEY não está definida no .env.local do lobot-chat.' }, { status: 500 });
@@ -95,7 +120,7 @@ export async function POST(req: Request) {
 
   // Guarda a pergunta e a resposta (inclusive erro) sempre no nome de quem perguntou (no teste, o admin).
   try {
-    conversaId = salvarTroca(user.email, conversaId, pergunta, resposta, prefixo);
+    conversaId = salvarTroca(user.email, conversaId, pergunta, resposta, prefixo, anexosDaPergunta);
     // Título automático pelo assunto, em segundo plano (não atrasa a resposta).
     if (!resposta.erro) {
       const id = conversaId;

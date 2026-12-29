@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { emojiDo, nomeDoGrupo, placeholderDe } from '@/lib/grupos';
 import { CHIP_RELATORIO } from '@/lib/proximas';
 import { supabaseNavegador } from '@/lib/supabase-navegador';
+import { MAX_POR_CONVERSA, MAX_POR_PERGUNTA, ACEITOS } from '@/lib/arquivos-texto';
+import { EtiquetasAnexo, subirArquivo, type AnexoPendente } from './anexos';
 import { ListaConversas, ListaMensagens, type Conversa, type Mensagem } from './mensagens';
 import { BotaoMicrofone } from './microfone';
 import { MinhasSkills } from './skills';
@@ -47,6 +49,10 @@ export default function Chat() {
   const controleEnvio = useRef<AbortController | null>(null);
   const devolverAoCampo = useRef<string | null>(null);
   const [parando, setParando] = useState(false);
+  // Fotos e arquivos da pergunta que está sendo escrita.
+  const [anexos, setAnexos] = useState<AnexoPendente[]>([]);
+  const [arrastando, setArrastando] = useState(false);
+  const seletorArquivo = useRef<HTMLInputElement>(null);
   const [acrescentando, setAcrescentando] = useState(false);
   /** Muda a cada envio: o microfone para de ouvir (a fala não volta para o campo já limpo). */
   const [envios, setEnvios] = useState(0);
@@ -155,10 +161,66 @@ export default function Chat() {
     carregarConversas();
   }
 
+  /** Anexa arquivos à pergunta (botão 📎, Ctrl+V de print ou arrastar). Sobe na hora; a foto é reduzida antes. */
+  async function adicionarArquivos(lista: File[]) {
+    if (!lista.length) return;
+    if (pensando) {
+      setAvisoCampo('Espere a resposta chegar para anexar arquivos.');
+      return;
+    }
+    const naConversa = new Set(mensagens.flatMap((m) => m.arquivos?.map((a) => a.id) ?? [])).size;
+    const vagas = Math.min(MAX_POR_PERGUNTA - anexos.length, MAX_POR_CONVERSA - naConversa - anexos.length);
+    if (vagas <= 0) {
+      setAvisoCampo(
+        naConversa + anexos.length >= MAX_POR_CONVERSA
+          ? `Esta conversa já tem ${MAX_POR_CONVERSA} arquivos. Comece uma conversa nova para mandar mais.`
+          : `Dá para mandar até ${MAX_POR_PERGUNTA} arquivos por pergunta.`,
+      );
+      return;
+    }
+    setAvisoCampo(lista.length > vagas ? `Só cabem mais ${vagas} arquivo(s) nesta pergunta; os outros ficaram de fora.` : null);
+    const escolhidos = lista.slice(0, vagas).map((f) => ({
+      f,
+      chave: novoId(),
+      previa: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined,
+    }));
+    setAnexos((a) => [...a, ...escolhidos.map((e) => ({ chave: e.chave, nome: e.f.name || 'imagem.png', previa: e.previa }))]);
+    await Promise.all(
+      escolhidos.map(async (e) => {
+        const r = await subirArquivo(e.f);
+        if ('erro' in r) {
+          setAnexos((a) => a.filter((x) => x.chave !== e.chave));
+          setAvisoCampo(r.erro);
+        } else {
+          setAnexos((a) => a.map((x) => (x.chave === e.chave ? { ...x, id: r.id, nome: r.nome, tipo: r.tipo } : x)));
+        }
+      }),
+    );
+  }
+
+  function tirarAnexo(chave: string) {
+    const a = anexos.find((x) => x.chave === chave);
+    if (a?.id) fetch(`/api/arquivos/${a.id}`, { method: 'DELETE' }).catch(() => {});
+    if (a?.previa) URL.revokeObjectURL(a.previa);
+    setAnexos((l) => l.filter((x) => x.chave !== chave));
+  }
+
   async function enviar(pergunta: string, grupo: string | null = comoGrupo, skillId: string | null = null) {
-    const p = pergunta.trim();
-    if (!p || pensando) return;
-    const novas: Mensagem[] = [...mensagens, { papel: 'usuario', texto: p }];
+    if (pensando) return;
+    if (anexos.some((a) => !a.id)) {
+      setAvisoCampo('Espere os arquivos terminarem de subir.');
+      return;
+    }
+    const prontos = anexos;
+    const p = pergunta.trim() || (prontos.length ? 'Analise o arquivo anexado.' : '');
+    if (!p) return;
+    const minha: Mensagem = {
+      papel: 'usuario',
+      texto: p,
+      ...(prontos.length ? { arquivos: prontos.map((a) => ({ id: a.id!, nome: a.nome, tipo: a.tipo! })) } : {}),
+    };
+    const novas: Mensagem[] = [...mensagens, minha];
+    setAnexos([]);
     const pedidoId = novoId();
     pedidoAtual.current = pedidoId;
     const controle = new AbortController();
@@ -178,7 +240,9 @@ export default function Chat() {
           ...(grupo ? { comoGrupo: grupo } : {}),
           ...(skillId ? { skillId } : {}),
           pedidoId,
-          mensagens: novas.filter((m) => !m.erro).map(({ papel, texto }) => ({ papel, texto })),
+          mensagens: novas
+            .filter((m) => !m.erro)
+            .map(({ papel, texto, arquivos }) => ({ papel, texto, ...(arquivos?.length ? { arquivos: arquivos.map((a) => a.id) } : {}) })),
         }),
         signal: controle.signal,
       });
@@ -198,7 +262,7 @@ export default function Chat() {
         setTimeout(carregarConversas, 6000);
       }
       // A pergunta volta do servidor com o que entrou na análise ("+ …").
-      const pergunta: Mensagem = { papel: 'usuario', texto: typeof d.pergunta === 'string' && d.pergunta ? d.pergunta : p };
+      const pergunta: Mensagem = { ...minha, texto: typeof d.pergunta === 'string' && d.pergunta ? d.pergunta : p };
       setMensagens([...mensagens, pergunta, d.erro ? { papel: 'lobot', texto: d.erro, erro: true } : { papel: 'lobot', texto: d.texto, ferramentas: d.ferramentas, proximas: d.proximas, fontes: d.fontes }]);
       const tarde: string[] = Array.isArray(d.naoUsados) ? d.naoUsados : [];
       if (tarde.length) {
@@ -218,6 +282,7 @@ export default function Chat() {
     function voltarPerguntaAoCampo(original: string) {
       const volta = devolverAoCampo.current ?? original;
       setMensagens(mensagens);
+      setAnexos((a) => [...prontos, ...a]);
       setTexto((t) => [volta, t.trim()].filter(Boolean).join('\n'));
       setAvisoCampo('Análise parada. A pergunta voltou para o campo: ajuste e envie de novo.');
     }
@@ -436,7 +501,28 @@ export default function Chat() {
           </p>
         </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className="relative flex min-w-0 flex-1 flex-col"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return;
+          e.preventDefault();
+          setArrastando(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          setArrastando(false);
+          adicionarArquivos(Array.from(e.dataTransfer.files));
+        }}
+      >
+      {arrastando && (
+        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-lobato bg-white/80 text-lg font-medium text-lobato dark:bg-zinc-900/80">
+          Solte aqui para anexar à pergunta
+        </div>
+      )}
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 py-6">
           {comoGrupo && (
@@ -538,7 +624,29 @@ export default function Chat() {
             </button>
           </p>
         )}
+        <EtiquetasAnexo anexos={anexos} onTirar={tirarAnexo} />
         <div className="mx-auto flex max-w-4xl gap-2">
+          <input
+            ref={seletorArquivo}
+            type="file"
+            accept={ACEITOS}
+            multiple
+            hidden
+            onChange={(e) => {
+              adicionarArquivos(Array.from(e.target.files ?? []));
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => seletorArquivo.current?.click()}
+            disabled={pensando}
+            title="Anexar foto, PDF, Excel, CSV ou texto (também dá para colar um print ou arrastar o arquivo)"
+            aria-label="Anexar arquivo"
+            className="rounded-xl border border-zinc-300 px-3 text-lg hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            📎
+          </button>
           <textarea
             ref={campo}
             data-tour="pergunta"
@@ -546,6 +654,12 @@ export default function Chat() {
             onChange={(e) => {
               if (tourAberto) fecharTour();
               setTexto(e.target.value);
+            }}
+            onPaste={(e) => {
+              const fotos = Array.from(e.clipboardData.files);
+              if (!fotos.length) return;
+              e.preventDefault();
+              adicionarArquivos(fotos);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
@@ -569,7 +683,7 @@ export default function Chat() {
           />
           <button
             type="submit"
-            disabled={!texto.trim() || acrescentando}
+            disabled={pensando ? !texto.trim() || acrescentando : !texto.trim() && !anexos.length}
             title={pensando ? 'Acrescentar esta informação à análise em andamento' : undefined}
             className="rounded-xl bg-lobato px-5 text-base font-medium text-white hover:bg-lobato-escuro disabled:opacity-50"
           >

@@ -94,6 +94,18 @@ export function banco(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS skills_dono ON lobot_skills (dono, atualizada_em DESC);
     CREATE INDEX IF NOT EXISTS skills_publicado ON lobot_skills (publicado_para);
+    CREATE TABLE IF NOT EXISTS lobot_arquivos (
+      id TEXT PRIMARY KEY,
+      dono TEXT NOT NULL,
+      conversa_id TEXT REFERENCES conversas (id) ON DELETE CASCADE,
+      nome TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      tamanho INTEGER NOT NULL,
+      texto TEXT,
+      criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS arquivos_conversa ON lobot_arquivos (conversa_id);
     CREATE TABLE IF NOT EXISTS lobot_tour (
       usuario TEXT PRIMARY KEY,
       tour_versao_vista INTEGER,
@@ -104,6 +116,7 @@ export function banco(): DatabaseSync {
   const colunas = (db.prepare('PRAGMA table_info(mensagens)').all() as unknown as { name: string }[]).map((c) => c.name);
   if (!colunas.includes('proximas')) db.exec('ALTER TABLE mensagens ADD COLUMN proximas TEXT');
   if (!colunas.includes('fonte')) db.exec('ALTER TABLE mensagens ADD COLUMN fonte TEXT');
+  if (!colunas.includes('arquivos')) db.exec('ALTER TABLE mensagens ADD COLUMN arquivos TEXT');
   g.__lobotChatDb = db;
   return db;
 }

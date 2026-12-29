@@ -1,7 +1,9 @@
 'use client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { AnexoInfo } from '@/lib/arquivos-texto';
 import type { Fonte } from '@/lib/fontes';
+import { AnexosDaMensagem } from './anexos';
 import { LinhaDeFonte } from './fonte';
 
 export interface Mensagem {
@@ -13,6 +15,8 @@ export interface Mensagem {
   proximas?: string[];
   /** Consultas ao CISS desta resposta (linha de fonte). */
   fontes?: Fonte[];
+  /** Fotos e arquivos anexados à pergunta. */
+  arquivos?: AnexoInfo[];
 }
 
 export interface Conversa {
@@ -30,7 +34,8 @@ export function ListaMensagens({ mensagens, onProxima }: { mensagens: Mensagem[]
     <>
       {mensagens.map((m, i) =>
         m.papel === 'usuario' ? (
-          <div key={i} className="my-4 flex justify-end">
+          <div key={i} className="my-4 flex flex-col items-end">
+            <AnexosDaMensagem arquivos={m.arquivos} />
             <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-lobato px-4 py-2 text-base text-white">{m.texto}</div>
           </div>
         ) : (

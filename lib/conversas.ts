@@ -7,6 +7,8 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { faxina, vincular } from './arquivos';
+import type { AnexoInfo } from './arquivos-texto';
 import { banco } from './banco';
 import type { Fonte } from './fontes';
 
@@ -29,6 +31,8 @@ export interface MensagemSalva {
   /** Consultas ao CISS desta resposta (linha de fonte). Coluna fonte, em JSON. */
   fontes?: Fonte[];
   erro?: boolean;
+  /** Fotos e arquivos anexados à pergunta (o conteúdo fica em lib/arquivos.ts). Coluna arquivos, em JSON. */
+  arquivos?: AnexoInfo[];
 }
 
 const g = globalThis as unknown as { __conversasLimpeza?: number };
@@ -39,7 +43,7 @@ function limpar(db: DatabaseSync): void {
   if (g.__conversasLimpeza && agora - g.__conversasLimpeza < LIMPEZA_MS) return;
   g.__conversasLimpeza = agora;
   const limite = new Date(agora - DIAS_GUARDAR * 24 * 60 * 60 * 1000).toISOString();
-  db.prepare('DELETE FROM conversas WHERE atualizada_em < ?').run(limite);
+  if (Number(db.prepare('DELETE FROM conversas WHERE atualizada_em < ?').run(limite).changes)) faxina(true);
 }
 
 const norm = (email: string) => email.trim().toLowerCase();
@@ -68,8 +72,8 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
     | undefined;
   if (!c) return null;
   const linhas = db
-    .prepare('SELECT papel, texto, ferramentas, erro, proximas, fonte FROM mensagens WHERE conversa_id = ? ORDER BY id')
-    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number; proximas: string | null; fonte: string | null }[];
+    .prepare('SELECT papel, texto, ferramentas, erro, proximas, fonte, arquivos FROM mensagens WHERE conversa_id = ? ORDER BY id')
+    .all(id) as unknown as { papel: 'usuario' | 'lobot'; texto: string; ferramentas: string | null; erro: number; proximas: string | null; fonte: string | null; arquivos: string | null }[];
   return {
     titulo: c.titulo,
     usuario: c.usuario,
@@ -80,6 +84,7 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
       ...(l.erro ? { erro: true } : {}),
       ...(l.proximas ? { proximas: JSON.parse(l.proximas) as string[] } : {}),
       ...(l.fonte ? { fontes: JSON.parse(l.fonte) as Fonte[] } : {}),
+      ...(l.arquivos ? { arquivos: JSON.parse(l.arquivos) as AnexoInfo[] } : {}),
     })),
   };
 }
@@ -89,7 +94,15 @@ export function lerConversa(id: string): { titulo: string; usuario: string; mens
  * título. Devolve o id da conversa.
  */
 /** prefixoTitulo: marca no título de uma conversa nova (ex.: "[Teste · Vendedor] " no botão Testar das sugestões). */
-export function salvarTroca(usuario: string, id: string | null, pergunta: string, resposta: MensagemSalva, prefixoTitulo = ''): string {
+/** arquivos: anexos da pergunta (já conferidos como desta pessoa). */
+export function salvarTroca(
+  usuario: string,
+  id: string | null,
+  pergunta: string,
+  resposta: MensagemSalva,
+  prefixoTitulo = '',
+  arquivos: AnexoInfo[] = [],
+): string {
   const db = banco();
   const u = norm(usuario);
   const agora = new Date().toISOString();
@@ -110,9 +123,9 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       db.prepare('UPDATE conversas SET atualizada_em = ? WHERE id = ?').run(agora, conversa);
     }
     const ins = db.prepare(
-      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em, proximas, fonte) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO mensagens (conversa_id, papel, texto, ferramentas, erro, criada_em, proximas, fonte, arquivos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    ins.run(conversa, 'usuario', pergunta, null, 0, agora, null, null);
+    ins.run(conversa, 'usuario', pergunta, null, 0, agora, null, null, arquivos.length ? JSON.stringify(arquivos) : null);
     ins.run(
       conversa,
       'lobot',
@@ -122,7 +135,9 @@ export function salvarTroca(usuario: string, id: string | null, pergunta: string
       agora,
       resposta.proximas?.length ? JSON.stringify(resposta.proximas) : null,
       resposta.fontes?.length ? JSON.stringify(resposta.fontes) : null,
+      null,
     );
+    if (arquivos.length) vincular(arquivos.map((a) => a.id), u, conversa);
     db.exec('COMMIT');
     return conversa;
   } catch (e) {
@@ -142,9 +157,14 @@ export function definirTitulo(id: string, titulo: string): void {
 
 export function apagarConversa(id: string): void {
   banco().prepare('DELETE FROM conversas WHERE id = ?').run(id);
+  faxina(true);
 }
 
 /** Apaga todas as conversas de alguém (ao remover o acesso da pessoa). */
 export function apagarConversasDe(usuario: string): number {
-  return Number(banco().prepare('DELETE FROM conversas WHERE usuario = ?').run(norm(usuario)).changes);
+  const n = Number(banco().prepare('DELETE FROM conversas WHERE usuario = ?').run(norm(usuario)).changes);
+  // Os anexos soltos (ainda sem conversa) da pessoa também.
+  banco().prepare('DELETE FROM lobot_arquivos WHERE dono = ?').run(norm(usuario));
+  faxina(true);
+  return n;
 }

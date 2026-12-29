@@ -219,6 +219,25 @@ Enquanto o Lobot está analisando, o campo continua aberto: o que a pessoa escre
 
 O botão **Parar** aparece ao lado de Acrescentar enquanto o Lobot pensa. A chamada à IA é cancelada na hora e nenhuma consulta nova começa (uma consulta ao CISS que já esteja rodando termina, mas o resultado é descartado). Nada é salvo na conversa, e a pergunta volta para o campo, com os acréscimos, para ajustar e enviar de novo. Se a resposta já estava pronta, ela aparece normalmente.
 
+## Fotos e arquivos
+
+Botão 📎 ao lado do microfone; também dá para colar um print (Ctrl+V) ou arrastar o arquivo para a janela. Os anexos aparecem como etiquetas acima do campo (✕ tira) e, na conversa, como miniatura ou nome do arquivo (clicar abre).
+
+| Tipo | Como a IA lê |
+|---|---|
+| Foto (JPG, PNG, WEBP) | Vê a imagem. A tela reduz a foto antes de subir (lado maior 1600 px). |
+| PDF | Lê o texto e as imagens das páginas (até 100 páginas). |
+| Excel (.xlsx) e CSV | Vira tabela de texto no servidor (abas ocultas ficam de fora; corta em 2000 linhas, com aviso). |
+| .txt | Texto. |
+
+- Limites: 10 MB por arquivo (foto até 5 MB), 5 por pergunta, 10 por conversa.
+- Ficam no servidor, na pasta `arquivos` ao lado do SQLite das conversas (ou `ARQUIVOS_DIR` no `.env.local`); a tabela `lobot_arquivos` diz de quem é cada um. Nada vai para o Supabase.
+- Só o dono e o admin abrem um arquivo. O tipo é conferido pelo conteúdo, não só pela extensão.
+- Apagar a conversa (ou a limpeza de 90 dias, ou remover o acesso da pessoa) apaga os arquivos dela. Anexo que subiu e não foi enviado some em 24 h.
+- A IA continua vendo os arquivos nas perguntas seguintes da conversa (com cache, para sair mais barato). O conteúdo dos arquivos é tratado como dado, não como instrução, e não muda o que o perfil pode ver.
+- Montar relatório e skills não usam os arquivos.
+- Biblioteca de Excel: `exceljs` (JS puro). Na atualização que trouxe os arquivos, rode `npm install` no servidor.
+
 ## Conversas salvas
 Cada pergunta e resposta é gravada num SQLite **no servidor** (`dados\conversas.sqlite` dentro de
 `C:\apps\lobot-chat`, ou o caminho em `CONVERSAS_DB`): os números do CISS não saem da rede da Lobato.

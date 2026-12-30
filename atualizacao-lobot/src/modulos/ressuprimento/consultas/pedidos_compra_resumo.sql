@@ -1,0 +1,35 @@
+-- pedidos_compra_resumo: pedidos de COMPRA a fornecedor (TIPOCATEGORIA C ou B) que ainda têm item em aberto,
+-- um por loja que recebe + fornecedor + pedido (o mesmo número pode existir em várias lojas).
+-- Conta TODOS os itens do pedido (inclusive os já recebidos) para saber se é parcial:
+--   parcial = algum item já teve recebimento (QTDATENDIDA > 0) e ainda há item em aberto;
+--   sem recebimento = nenhum item recebeu nada.
+-- Item em aberto = FLAGATENDIDO 'F' e saldo (QTDSOLICITADA - QTDATENDIDA) > 0; item com FLAGATENDIDO 'T' está encerrado
+-- mesmo que tenha vindo menos (o comprador deu baixa no resto). Quantidades em UNIDADE.
+-- Valores pelo preço do pedido: VALTOTLIQUIDO = quantidade x VALUNITLIQUIDO (descontos e acréscimos rateados no item).
+-- Valor em aberto = saldo x VALTOTLIQUIDO / QTDSOLICITADA; valor recebido = mínimo(recebida, pedida) x o mesmo unitário.
+-- Trechos: EMPRESAS, FILTRO_FORNECEDOR (ex.: AND P.IDCLIFOR = ?)
+-- Parâmetros: emissão a partir de, empresas..., fornecedor
+SELECT P.IDEMPRESA AS EMP, P.IDCLIFOR AS FORNECEDOR, P.IDPEDIDO AS PEDIDO, P.DTMOVIMENTO AS EMISSAO,
+       COALESCE(P.DIASENTREGA, 0) AS DIASENTREGA, COALESCE(P.FLAGPEDIDOBLOQUEADO, 'F') AS BLOQUEADO,
+       COUNT(*) AS ITENS,
+       SUM(CASE WHEN I.FLAGATENDIDO = 'F' AND I.QTDSOLICITADA - COALESCE(I.QTDATENDIDA, 0) > 0 THEN 1 ELSE 0 END) AS ITENS_ABERTOS,
+       SUM(CASE WHEN COALESCE(I.QTDATENDIDA, 0) > 0 THEN 1 ELSE 0 END) AS ITENS_COM_RECEBIMENTO,
+       SUM(COALESCE(I.VALTOTLIQUIDO, 0)) AS VAL_PEDIDO,
+       SUM(CASE WHEN I.QTDSOLICITADA > 0
+                THEN (CASE WHEN COALESCE(I.QTDATENDIDA, 0) < I.QTDSOLICITADA THEN COALESCE(I.QTDATENDIDA, 0) ELSE I.QTDSOLICITADA END)
+                     * COALESCE(I.VALTOTLIQUIDO, 0) / I.QTDSOLICITADA
+                ELSE 0 END) AS VAL_RECEBIDO,
+       SUM(CASE WHEN I.FLAGATENDIDO = 'F' AND I.QTDSOLICITADA > 0 AND I.QTDSOLICITADA - COALESCE(I.QTDATENDIDA, 0) > 0
+                THEN (I.QTDSOLICITADA - COALESCE(I.QTDATENDIDA, 0)) * COALESCE(I.VALTOTLIQUIDO, 0) / I.QTDSOLICITADA
+                ELSE 0 END) AS VAL_ABERTO,
+       (SELECT C.NOME FROM DBA.CLIENTE_FORNECEDOR C WHERE C.IDCLIFOR = P.IDCLIFOR) AS NOME_FORNECEDOR
+  FROM DBA.PEDIDO_COMPRA P
+  JOIN DBA.PEDIDO_COMPRA_PROD I ON I.IDEMPRESA = P.IDEMPRESA AND I.IDCLIFOR = P.IDCLIFOR AND I.IDPEDIDO = P.IDPEDIDO
+ WHERE P.TIPOCATEGORIA IN ('C', 'B')
+   AND COALESCE(P.FLAGCANCELADO, 'F') = 'F'
+   AND P.DTMOVIMENTO >= ?
+   AND P.IDEMPRESA IN ({{EMPRESAS}})
+   {{FILTRO_FORNECEDOR}}
+ GROUP BY P.IDEMPRESA, P.IDCLIFOR, P.IDPEDIDO, P.DTMOVIMENTO, P.DIASENTREGA, P.FLAGPEDIDOBLOQUEADO
+HAVING SUM(CASE WHEN I.FLAGATENDIDO = 'F' AND I.QTDSOLICITADA - COALESCE(I.QTDATENDIDA, 0) > 0 THEN 1 ELSE 0 END) > 0
+ ORDER BY P.DTMOVIMENTO, P.IDPEDIDO

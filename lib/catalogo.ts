@@ -59,6 +59,7 @@ export const CATALOGO: FerramentaCatalogo[] = [
   { nome: 'sugestao_transferencia', modulo: 'ressuprimento', titulo: 'Sugestão de transferência', mostra: 'o que transferir entre lojas, com venda e estoque', respeitaMargem: true, respeitaFaturamento: true },
   { nome: 'situacao_item', modulo: 'ressuprimento', titulo: 'Situação do item', mostra: 'saldo, reservado, venda mês a mês e pedidos do item', respeitaMargem: true, respeitaFaturamento: true },
   { nome: 'pedidos_transferencia_abertos', modulo: 'ressuprimento', titulo: 'Transferências em aberto', mostra: 'pedidos de transferência ainda não recebidos', respeitaMargem: true, respeitaFaturamento: true },
+  { nome: 'pedidos_compra_abertos', modulo: 'ressuprimento', titulo: 'Pedidos de compra em aberto', mostra: 'pedidos de compra a fornecedor parcialmente atendidos ou sem recebimento, por fornecedor, com atraso (sem margem/faturamento: sem os valores)', respeitaMargem: true, respeitaFaturamento: true },
   ...APOIO,
 ];
 

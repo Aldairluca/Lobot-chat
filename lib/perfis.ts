@@ -128,6 +128,7 @@ export const MODELOS: Record<string, Modelo> = {
       'situacao_item',
       'sugestao_transferencia',
       'pedidos_transferencia_abertos',
+      'pedidos_compra_abertos',
     ],
   },
 };

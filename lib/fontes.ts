@@ -39,6 +39,7 @@ export const ORIGENS: Record<string, string> = {
   itens_entrega: 'CISS – Entregas',
   transferencias_cd: 'CISS – Transferências',
   pedidos_transferencia_abertos: 'CISS – Transferências',
+  pedidos_compra_abertos: 'CISS – Pedidos de compra',
   sugestao_transferencia: 'CISS – Estoque e transferências',
   situacao_item: 'CISS – Estoque e transferências',
   estoque_preco: 'CISS – Estoque e preços',
